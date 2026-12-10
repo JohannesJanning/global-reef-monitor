@@ -418,6 +418,9 @@ html, body {
 }
 
 .icon-btn {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
   background: rgba(245, 248, 252, 0.95);
   color: var(--brand-navy);
   border: 1px solid rgba(0, 56, 130, 0.15);

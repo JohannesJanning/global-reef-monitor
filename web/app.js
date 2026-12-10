@@ -2141,10 +2141,6 @@ function initUI() {
   });
 
   const modal = document.getElementById('method-modal');
-  // Open full standalone Model Documentation & Plain-English Guide in a new window/tab
-  document.getElementById('btn-methodology').addEventListener('click', () => {
-    window.open('./model-info.html', 'reef-model-docs', 'width=1020,height=860,noopener');
-  });
   document.getElementById('btn-close-modal').addEventListener('click', () => modal.classList.add('hidden'));
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
   document.getElementById('btn-close-inspector').addEventListener('click', closeInspector);
