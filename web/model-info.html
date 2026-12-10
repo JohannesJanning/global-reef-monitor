@@ -186,11 +186,18 @@
       width: 100%;
       border-collapse: collapse;
       margin: 10px 0 12px;
-      font-size: 12.8px;
+      font-size: 12.5px;
+    }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 10px 0 12px;
+    }
+    .table-wrap table {
+      margin: 0;
     }
     th, td {
       text-align: left;
-      padding: 8px 10px;
+      padding: 8px 9px;
       border-bottom: 1px solid #e4edf6;
       vertical-align: top;
     }
@@ -198,10 +205,33 @@
       background: #f4f8fc;
       color: var(--brand-marine);
       font-weight: 700;
-      font-size: 12px;
+      font-size: 11.8px;
+      white-space: nowrap;
     }
-    td a { color: var(--brand-cerulean); font-weight: 700; text-decoration: none; }
-    td a:hover { text-decoration: underline; }
+    td.num, th.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .tag-proxy { background: #ede9fe; color: #5b21b6; }
+    .tag-obs { background: #e0f2fe; color: #0369a1; }
+    .attr-box {
+      background: #f7fafd;
+      border: 1px solid rgba(0, 56, 130, 0.14);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-top: 14px;
+      font-size: 12.8px;
+      color: var(--text-secondary);
+    }
+    .attr-box h3 {
+      margin-top: 0;
+    }
+    .attr-box p:last-child, .attr-box ul:last-child {
+      margin-bottom: 0;
+    }
+    td a, p a, li a { color: var(--brand-cerulean); font-weight: 700; text-decoration: none; }
+    td a:hover, p a:hover, li a:hover { text-decoration: underline; }
     footer {
       text-align: center;
       font-size: 12px;
@@ -220,7 +250,7 @@
         </svg>
         <div>
           <h1>Global Reef Monitor (GRM) — Model Guide &amp; Documentation</h1>
-          <div class="sub">Metric Glossary · Scientific Methodology · Data Sources · Limitations &amp; Licenses</div>
+          <div class="sub">Methodology · Mathematical Formulations · Holdout Validation · Limitations · Open Data Catalogue (1850–2026)</div>
         </div>
       </div>
       <button class="back-btn" onclick="window.close(); window.location.href='./';">← Back to 3D Globe</button>
@@ -229,258 +259,559 @@
     <nav class="toc">
       <a href="#how-to-use">1. How to Use</a>
       <a href="#dot-colors">2. Dot Color Guide</a>
-      <a href="#glossary">3. Metrics &amp; Layers</a>
-      <a href="#risk-model">4. Composite Risk Model</a>
-      <a href="#limitations">5. Assumptions &amp; Limitations</a>
-      <a href="#sources">6. Sources &amp; Licenses</a>
+      <a href="#metrics-math">3. Metrics &amp; Formulations</a>
+      <a href="#validation">4. Validation &amp; Sensitivity</a>
+      <a href="#limitations">5. Limitations &amp; Resolution</a>
+      <a href="#sources">6. Dataset Catalogue &amp; Licenses</a>
     </nav>
 
     <!-- Section 1 -->
     <section id="how-to-use">
       <h2>1. How to Use the Interactive 3D Globe</h2>
+      <p>
+        Global Reef Monitor runs a native 3D WebGL globe rendered with <strong>MapLibre GL JS v5.2.0</strong> and <strong>Chart.js v4.4.3</strong>. All analytical datasets, scripts, styles, and vector boundaries are served directly from the application bundle; only the optional <em>Satellite Earth</em> imagery tiles are streamed from third-party tile servers (authenticated Esri Location Platform when configured, or EOX Sentinel-2 Cloudless 2024 over NASA GIBS Blue Marble).
+      </p>
       <ol>
-        <li><strong>Orbit &amp; Zoom Freely:</strong> Drag to rotate the 3D Earth and scroll to zoom continuously from space down to individual coral reef islands. Toggle <strong>Base Map</strong> between <code>Environmental Atlas</code> (clean continents) and <code>Satellite Earth</code> (full-Earth Esri World Imagery), and adjust the <strong>Layer Opacity</strong> slider to blend ocean heat over satellite reefs.</li>
-        <li><strong>Time Travel (1854–2026) vs. Live Satellite:</strong> Use the bottom timeline slider or press <strong>Play</strong> (<code>Space</code>, <code>←</code>, <code>→</code>) to watch 173 years of ocean warming, or click <strong>Live Satellite</strong> in the top bar to switch to daily 5 km NOAA satellite temperatures, live solar irradiance, and live cloud cover (with a <strong>↻ Refresh</strong> button).</li>
-        <li><strong>Inspect Any Reef, Region, Diver Survey, or Country:</strong> Click any of the <strong>18,420 coral reef dots</strong>, <strong>214 named reef regions</strong>, <strong>125 CoralWatch diver survey pins</strong>, or clickable <strong>country names</strong> on the globe to inspect 173-year warming charts, live satellite telemetry, real diver bleaching scores, and official government coral protection websites.</li>
-        <li><strong>Explore Analytics Tabs:</strong> Use the left panel for the daily <strong>Copernicus Climate Pulse (ERA5)</strong> curve, global ocean vs. coral reef warming trends, the <strong>Reefs (214)</strong> leaderboard, the <strong>Nations (107)</strong> government protection directory, and <strong>Ocean Basins</strong>.</li>
+        <li>
+          <strong>Orbit, Zoom &amp; Base Maps:</strong> Drag to rotate the globe and scroll to zoom. Switch <strong>Base Map</strong> between <code>Environmental Atlas</code> (Natural Earth <code>50m</code> continents, coastlines, and borders plus <code>10m</code> coral reefs) and <code>Satellite Earth</code> (authenticated <strong>Esri World Imagery</strong> up to <code>z17</code> when a scoped <code>ARCGIS_API_KEY</code> is configured in production, automatically falling back to keyless <strong>EOX Sentinel-2 Cloudless 2024</strong> at <code>10 m</code> native <code>z0–z14</code> over <strong>NASA GIBS Blue Marble</strong> at <code>500 m</code> native <code>z0–z8</code>; oversampled zooms display an on-screen notice). Use <strong>Layer Opacity</strong> to blend ocean or solar grids over the base map.
+        </li>
+        <li>
+          <strong>Historical Timeline (<code>1850–2026</code>) vs. Official Satellite Era (<code>2003–2026</code>):</strong> Scrub the bottom timeline slider or press <strong>Play</strong> (<code>Space</code>, <code>←</code>, <code>→</code>) across <code>177</code> years of ocean observations (<code>1850–2026-11</code>). For thermal stress (<code>DHW</code>), years <code>2003–2026</code> display <strong>official NOAA Coral Reef Watch (CRW) v3.1 5 km satellite observations</strong>, whereas years <code>1850–2002</code> display a clearly labeled <strong>calibrated monthly thermal-stress proxy</strong> derived from NOAA ERSSTv6 (<code>1850–2002</code>) and ECMWF ERA5 (<code>1940–2002</code>).
+        </li>
+        <li>
+          <strong>Live Satellite Snapshot &amp; Daily Refresh:</strong> Click <strong>Live Satellite</strong> in the top bar or layer controls to view the latest daily NOAA CRW 5 km satellite SST, SSTA, and DHW snapshot (typically <code>1–2 days</code> behind UTC due to operational satellite processing lag) alongside <strong>Open-Meteo 24-hour UTC hourly NWP forecasts</strong> for downward shortwave radiation (<code>W/m²</code>), UV Index, and cloud cover. On the hosted deployment, GitHub Actions refreshes the static snapshot daily at <code>07:00 UTC</code>; clicking <strong>↻ Refresh</strong> reloads the latest published snapshot (or triggers a local refresh when running <code>serve.py</code> on localhost).
+        </li>
+        <li>
+          <strong>24-Hour UTC Solar, UV &amp; Cloud Scrubbing:</strong> In Live Satellite mode (or with <strong>Day/Night</strong> enabled), the <strong>Sun Position (UTC)</strong> slider scrubs across all <code>24</code> UTC hours (<code>00:00–23:00 UTC</code>) of the current snapshot date, updating the solar terminator and Open-Meteo hourly global solar irradiance, UV Index, and cloud fields. Historical mode disables UV Index and pre-1940 solar layers with an explicit availability notice.
+        </li>
+        <li>
+          <strong>Inspect Reef Sites, Regions, Field Surveys &amp; Nations:</strong> Click any of the <strong>14,289 warm-water coral reef sites</strong> (GCBD CC0 1.0), <strong>214 official NOAA CRW Regional Virtual Stations</strong>, <strong>450 GCBD field bleaching survey pins</strong>, or clickable <strong>country labels</strong> (<code>241</code> countries/territories, including <code>108</code> coral reef nations with verified government marine-protection links) to inspect full time-series charts, satellite sampling provenance, and regional rankings.
+        </li>
       </ol>
     </section>
 
     <!-- Section 2 -->
     <section id="dot-colors">
-      <h2>2. What Every Dot Color on the Globe Means</h2>
+      <h2>2. Dot Color Guide &amp; Missing-Data Convention</h2>
       <p>
-        A common question is why a reef can look <strong>green</strong> in one mode while showing <strong>High Risk</strong> in the Inspector.
-        The globe supports <strong>two distinct dot color modes</strong> under <em>Coral Reefs (18,420)</em> — and the Reef Inspector shows <strong>both</strong> badges side by side so they are never confused:
+        Each coral reef site dot can be colored either by its long-term <strong>Custom Composite Thermal Risk Score (0–100)</strong> or by its <strong>Active-Year / Live Satellite Bleaching Stress (DHW)</strong>. In both modes, missing satellite or model observations are rendered in <strong>slate grey (<code>#94a3b8</code>)</strong> and labeled <code>No Data</code> so unobserved pixels are never mistaken for <code>No Stress</code>.
       </p>
 
-      <h3>Mode A — Risk Index (Default): Long-Term 10-Year Thermal Risk (0–100)</h3>
-      <p>Colors every reef by our <strong>Composite Thermal Risk Index</strong> (combining 1854–2026 warming, modern warming speed since 1981, and the severity &amp; frequency of bleaching heatwaves over the past 10–15 years):</p>
+      <h3>Mode A — Risk Index (Default): Custom Heuristic Thermal Exposure Score (0–100)</h3>
+      <p>Colors each of the <code>14,289</code> GCBD reef sites by the 4-factor Composite Thermal Risk Score defined in Section 3.6 (<code>2,561</code> Critical · <code>6,093</code> Severe · <code>3,884</code> High · <code>1,639</code> Moderate · <code>103</code> Low · <code>9</code> No Data):</p>
       <div class="swatch-row">
-        <span class="swatch-item"><span class="dot" style="background:#0d9488"></span>Low (0–24)</span>
-        <span class="swatch-item"><span class="dot" style="background:#0074b2"></span>Moderate (25–44)</span>
-        <span class="swatch-item"><span class="dot" style="background:#d97706"></span>High (45–64)</span>
-        <span class="swatch-item"><span class="dot" style="background:#e05a2b"></span>Severe (65–79)</span>
+        <span class="swatch-item"><span class="dot" style="background:#0d9488"></span>Low (0–24.9)</span>
+        <span class="swatch-item"><span class="dot" style="background:#0074b2"></span>Moderate (25–44.9)</span>
+        <span class="swatch-item"><span class="dot" style="background:#d97706"></span>High (45–64.9)</span>
+        <span class="swatch-item"><span class="dot" style="background:#e05a2b"></span>Severe (65–79.9)</span>
         <span class="swatch-item"><span class="dot" style="background:#be123c"></span>Critical (80–100)</span>
+        <span class="swatch-item"><span class="dot" style="background:#94a3b8"></span>No Data (missing / sentinel 255)</span>
       </div>
 
-      <h3>Mode B — Bleaching: Active Year or Live Satellite Bleaching Stress (DHW)</h3>
-      <p>Colors every reef by its <strong>bleaching heat stress (Degree Heating Weeks)</strong> for the currently selected year (e.g., 1998, 2016, 2024) or for today's live 5 km NOAA satellite date. Even a high-risk reef shows <strong>teal (No Stress)</strong> during its cooler winter season when today's DHW is 0:</p>
+      <h3>Mode B — Bleaching: Active Year or Live 5 km Satellite Thermal Stress (DHW)</h3>
+      <p>Colors each reef site by its annual peak DHW (historical mode) or latest daily 5 km NOAA CRW DHW (live mode). A reef in a high long-term risk tier displays teal (<code>No Stress</code>) during cooler seasons or non-bleaching years when DHW is below <code>1.0 °C-weeks</code>:</p>
       <div class="swatch-row">
         <span class="swatch-item"><span class="dot" style="background:#0d9488"></span>No Stress (DHW &lt; 1)</span>
-        <span class="swatch-item"><span class="dot" style="background:#d99b06"></span>Watch (1–4 DHW)</span>
+        <span class="swatch-item"><span class="dot" style="background:#d99b06"></span>Thermal Watch (1–4 DHW)</span>
         <span class="swatch-item"><span class="dot" style="background:#e05a2b"></span>Alert 1: Likely Bleaching (4–8 DHW)</span>
-        <span class="swatch-item"><span class="dot" style="background:#be123c"></span>Alert 2+: Severe / Mortality (≥ 8 DHW)</span>
+        <span class="swatch-item"><span class="dot" style="background:#be123c"></span>Alert 2+: Severe / Mortality Risk (≥ 8 DHW)</span>
+        <span class="swatch-item"><span class="dot" style="background:#94a3b8"></span>No Data (missing satellite / mask)</span>
       </div>
 
-      <h3>Dark-Bordered Pins — CoralWatch Real Diver Field Surveys</h3>
-      <p>Pins with a thick <strong>dark navy ring</strong> are real underwater citizen-science surveys from the University of Queensland's <strong>CoralWatch</strong> program, colored by their field <strong>Coral Health Chart score (1 = pale/bleached, 6 = dark/healthy)</strong>:</p>
+      <h3>Dark-Bordered Pins — Observed Field Bleaching Surveys (GCBD, 1980–2020, CC0 1.0)</h3>
+      <p>
+        Pins with a dark navy border represent <code>450</code> globally representative historical underwater bleaching surveys sampled from the open-domain <strong>Global Coral Bleaching Database (GCBD v1.0)</strong> (<code>8,961</code> quantitative <code>% Bleached</code> records across <code>1,246</code> <code>0.05°</code> cells; van Woesik &amp; Kratochwill, 2022). Pins are colored by recorded coral colony bleaching percentage:
+      </p>
       <div class="swatch-row">
-        <span class="swatch-item"><span class="dot diver" style="background:#be123c"></span>Bleached (≤ 2.5 / 6)</span>
-        <span class="swatch-item"><span class="dot diver" style="background:#d97706"></span>Stressed (2.5–3.5 / 6)</span>
-        <span class="swatch-item"><span class="dot diver" style="background:#059669"></span>Healthy (≥ 3.5 / 6)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#059669"></span>0% Bleached (None)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#d97706"></span>1–9% Bleached (Low)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#e05a2b"></span>10–49% Bleached (Moderate)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#be123c"></span>≥ 50% Bleached (Severe)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#94a3b8"></span>No Data</span>
       </div>
+      <p style="font-size:12.8px;">
+        <strong>External Citizen-Science Surveys:</strong> GRM does not ingest or redistribute CoralWatch records; ongoing citizen-science diver bleaching surveys can be viewed directly at the University of Queensland's <a href="https://coralwatch.org/" target="_blank" rel="noopener noreferrer">CoralWatch.org ↗</a>.
+      </p>
     </section>
 
     <!-- Section 3 -->
-    <section id="glossary">
-      <h2>3. Guide to Every Metric &amp; Layer</h2>
+    <section id="metrics-math">
+      <h2>3. Metric Glossary &amp; Exact Mathematical Formulations</h2>
+      <p>
+        All scientific calculations in GRM live in a single authoritative library (<code>scripts/risk_model.py</code> and <code>scripts/geo_utils.py</code>). Six distinct measurement regimes are kept strictly separated so historical reconstructions, operational satellite metrics, field observations, numerical weather forecasts, and custom heuristic scores are never conflated.
+      </p>
+
       <div class="grid-2">
         <div class="term-card">
-          <span class="term-tag tag-std">Standardized Climate Metric</span>
-          <div class="term-title">Sea Surface Temperature (SST) &amp; Anomaly (ΔT, °C)</div>
-          <p><strong>SST</strong> is the temperature of the top layer of ocean water (°C). <strong>SST Anomaly (ΔT)</strong> measures how much warmer (+) or cooler (−) the ocean is compared to a historical reference period. Our historical timeline uses the <strong>1854–1900 pre-industrial baseline</strong>; live NOAA 5 km anomalies use NOAA's <strong>1985–1993</strong> baseline; Climate Pulse daily charts use <strong>1991–2020</strong>.</p>
+          <span class="term-tag tag-obs">1 · Historical Reconstruction</span>
+          <div class="term-title">Ocean Temperature &amp; Anomaly (ERSSTv6 &amp; ERA5)</div>
+          <p>
+            <strong>NOAA ERSSTv6 (<code>1850–2026-11</code>, <code>2°×2°</code>):</strong> Monthly SST anomalies are computed relative to each calendar month's <strong><code>1850–1900</code> pre-industrial climatology</strong> before averaging per year (deseasonalized annual anomalies), eliminating seasonal bias in partial year <code>2026</code> (Jan–Nov).
+          </p>
+          <p style="margin-bottom:0;">
+            <strong>ECMWF ERA5 (<code>1940–2026-11</code>, <code>0.5°</code>):</strong> Aligned to the <code>1850–1900</code> baseline via a cell-level 12-month ERSSTv6 climatological shift (<code>clim_1951_1980 − clim_1850_1900</code>) interpolated onto exact ERA5 <code>0.5°</code> block centers (<code>89.875°N</code>, <code>-179.875°E</code>). <strong>Climate Pulse Daily SST</strong> reports <code>60°S–60°N</code> daily ERA5 SST anomalies relative to <code>1991–2020</code>.
+          </p>
         </div>
 
         <div class="term-card">
-          <span class="term-tag tag-std">Official NOAA Metric</span>
-          <div class="term-title">Maximum Monthly Mean (MMM) &amp; Bleaching Threshold</div>
-          <p>Corals adapt to their local summer peak. <strong>MMM</strong> is the average temperature of the warmest month of the year at a given reef. When ocean water rises more than <strong>+1.0 °C above MMM</strong> (<code>MMM + 1.0°C</code>), corals lose their symbiotic algae (zooxanthellae) and begin to bleach.</p>
+          <span class="term-tag tag-std">2 · Official Satellite (2003–2026)</span>
+          <div class="term-title">NOAA CRW v3.1 5 km DHW &amp; BAA5 Alerts (1–5)</div>
+          <p>
+            For <code>2003–2026</code>, GRM uses official <strong>NOAA CRW v3.1</strong> 5 km daily &amp; annual maximum DHW and official <strong>214 Regional Virtual Station</strong> daily 90th-percentile DHW (<code>MMM</code> reference climatology: <code>1985–1990 + 1993</code>, excluding <code>1991–1992</code> Mt. Pinatubo volcanic cooling; Skirving et al., 2020).
+          </p>
+          <p style="margin-bottom:0;">
+            Daily <strong>BAA5 (Dec 2023)</strong> requires both HotSpot (<code>HS</code>) and <code>DHW</code>: <code>0</code> No Stress (<code>HS ≤ 0</code>), <code>1</code> Watch (<code>0 &lt; HS &lt; 1</code>), <code>2</code> Warning (<code>HS ≥ 1, DHW &lt; 4</code>), <code>3</code> Alert 1 (<code>4–8</code>), <code>4</code> Alert 2 (<code>8–12</code>), <code>5</code> Alert 3 (<code>12–16</code>), <code>6</code> Alert 4 (<code>16–20</code>), <code>7</code> Alert 5 (<code>≥ 20</code>). Pre-2003 (<code>1985–2002</code>) CRW records incorporating UK Met Office OSTIA (Crown Copyright 2010, academic-only) are <strong>excluded</strong> from GRM redistribution.
+          </p>
         </div>
 
         <div class="term-card">
-          <span class="term-tag tag-std">Official NOAA Metric</span>
-          <div class="term-title">Degree Heating Weeks (DHW, °C-weeks)</div>
-          <p>Bleaching depends on <em>how hot</em> the water gets <strong>and</strong> <em>how long</em> it stays hot. <strong>DHW</strong> adds up excess heat above the bleaching threshold over a rolling 12-week (3-month) window. Example: <code>+2 °C</code> above MMM for 4 weeks = <code>8 °C-weeks</code>. <strong>DHW ≥ 4</strong> triggers <em>Alert Level 1</em> (likely bleaching); <strong>DHW ≥ 8</strong> triggers <em>Alert Level 2+</em> (severe bleaching and widespread coral mortality).</p>
+          <span class="term-tag tag-proxy">3 · Estimated Proxy (1850–2002)</span>
+          <div class="term-title">Pre-Satellite Monthly Thermal Stress Proxy</div>
+          <p>
+            For <code>1850–2002</code> (prior to redistributed GHRSST CRW data), GRM estimates annual peak thermal stress via the monthly <strong>Degree Heating Months (DHM)</strong> formulation of <em>Donner et al. (2005)</em>, <em>Spillman et al. (2011)</em>, and <em>Mason et al. (2025)</em>:
+          </p>
+          <p style="margin-bottom:0;">
+            <code>HS_m = max(0, SST_m − MMM_crw_ref)</code> (0.0 °C monthly threshold, <em>not</em> 1.0 °C), trailing 3-month sum <code>DHM_3m = Σ HS_m</code>, scaled by <code>DHW_proxy = 4.464 × DHM_3m</code> (zero-origin slope calibrated strictly on odd years in <code>2003–2025</code> across all 214 stations). <strong>This is an estimated monthly proxy — NOT official satellite DHW or observed coral bleaching.</strong>
+          </p>
         </div>
 
         <div class="term-card">
-          <span class="term-tag tag-std">Standard Physical Unit</span>
-          <div class="term-title">Solar Irradiance (W/m²) &amp; Accumulated Solar (MWh/m²)</div>
-          <p><strong>W/m²</strong> (watts per square meter) measures sunlight power hitting the ocean surface. Strong sunlight combined with warm water accelerates photo-oxidative stress inside coral tissues, triggering faster bleaching. <strong>Solar Accum. (MWh/m²)</strong> integrates total solar energy received over <strong>1940–2026</strong> from ECMWF ERA5.</p>
+          <span class="term-tag tag-obs">4 · Field Observations</span>
+          <div class="term-title">Observed Field Bleaching (GCBD, 1980–2020)</div>
+          <p style="margin-bottom:0;">
+            Site locations (<code>14,289</code> verified warm-water reef coordinates across <code>443</code> ERSSTv6 cells; zero duplicates, zero cold-water <code>&gt;36°</code> or phantom South Atlantic anomalies) and <code>450</code> representative historical <code>% Bleached</code> field survey pins are derived directly from the CC0 1.0 <strong>Global Coral Bleaching Database (GCBD v1.0)</strong> (van Woesik &amp; Kratochwill, 2022).
+          </p>
         </div>
 
         <div class="term-card">
-          <span class="term-tag tag-std">WHO / WMO Standard</span>
-          <div class="term-title">UV Index (0 to 13+)</div>
-          <p>Measures biologically active ultraviolet radiation at the surface. <code>0</code> = night, <code>3–5</code> = moderate, <code>6–7</code> = high, <code>8–10</code> = very high, <code>11+</code> = extreme. In <strong>Live Satellite</strong> mode, UV and W/m² combine exact solar zenith physics for the current UTC minute with live global cloud cover from Open-Meteo.</p>
+          <span class="term-tag tag-std">5 · Reanalysis &amp; NWP Forecast</span>
+          <div class="term-title">Solar Irradiance (W/m², MWh/m²) &amp; UV Index</div>
+          <p>
+            <strong>Historical Solar (<code>1940–2026-11</code>):</strong> Exclusively ECMWF ERA5 monthly mean downward surface solar radiation (<code>ssrd / 86400</code>, <code>W/m²</code>). Cumulative solar energy (<code>0.25°</code>) integrates exact Gregorian calendar days per month (including leap years and partial 11-month 2026): <code>E_m = W/m² × days_in_month(y, m) × 24 / 10⁶ MWh/m²</code>. NOAA NCEP/NCAR Reanalysis 1 (discontinued 17 Mar 2026) has been removed; pre-1940 solar data are unavailable.
+          </p>
+          <p style="margin-bottom:0;">
+            <strong>Live Solar, UV &amp; Clouds:</strong> Sourced from <strong>Open-Meteo</strong> 24-hour UTC hourly NWP forecasts (<code>18×36</code> global grid + <code>214</code> station queries). <strong>Historical UV Index is not available</strong> and is never approximated from broadband shortwave irradiance.
+          </p>
         </div>
 
         <div class="term-card">
-          <span class="term-tag tag-custom">Custom Composite Index</span>
-          <div class="term-title">Composite Thermal Risk Index (0–100)</div>
-          <p>A transparent 4-factor composite score created for this platform to summarize each reef's long-term thermal exposure on a single <code>0–100</code> scale. See Section 4 below for the exact equation, normalization caps, and weights.</p>
+          <span class="term-tag tag-custom">6 · Custom Heuristic Index</span>
+          <div class="term-title">Composite Thermal Risk Score (0–100)</div>
+          <p style="margin-bottom:0;">
+            A transparent 4-factor heuristic score summarizing multi-decadal warming and recent thermal-stress exposure on a <code>0–100</code> scale across all <code>214</code> stations and <code>14,289</code> GCBD sites using the exact same function (<code>compute_composite_risk</code>). Missing inputs propagate as <code>No Data</code> (sentinel <code>255</code>). <strong>It is a comparative exposure index, not a probability of bleaching or mortality.</strong>
+          </p>
         </div>
       </div>
+
+      <h3>Composite Thermal Risk Score — Exact Formula &amp; Weights</h3>
+      <div class="callout">
+        <strong>Authoritative Equation:</strong> <code>Risk = 0.28·S_warming + 0.17·S_velocity + 0.30·S_severity + 0.25·S_frequency</code>. Each sub-score is linearly normalized to <code>[0, 100]</code> using the saturation caps below. If any required window has insufficient finite data, <code>risk_score = null</code> and <code>risk_tier = "No Data"</code>.
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th class="num">Weight</th>
+              <th>Physical Input</th>
+              <th>0–100 Normalization Formula</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Warming Burden</strong></td>
+              <td class="num"><code>28%</code></td>
+              <td>10-year mean annual SST anomaly (<code>2017–2026</code> vs. <code>1850–1900</code>)</td>
+              <td><code>clip(ΔT_10y / 1.35 °C, 0, 1) × 100</code></td>
+            </tr>
+            <tr>
+              <td><strong>2. Warming Velocity</strong></td>
+              <td class="num"><code>17%</code></td>
+              <td>OLS linear warming slope since <code>1981</code> (<code>°C / decade</code>, with OLS SE)</td>
+              <td><code>clip(slope_1981 / 0.30, 0, 1) × 100</code></td>
+            </tr>
+            <tr>
+              <td><strong>3. Acute Stress Severity</strong></td>
+              <td class="num"><code>30%</code></td>
+              <td>Blend of 10-yr peak &amp; mean annual official CRW DHW (<code>2017–2026</code>)</td>
+              <td><code>clip((0.60·maxDHW + 0.40·2.2·meanDHW) / 12.0, 0, 1) × 100</code></td>
+            </tr>
+            <tr>
+              <td><strong>4. Chronic Stress Frequency</strong></td>
+              <td class="num"><code>25%</code></td>
+              <td>Fraction of valid years in last 15 years (<code>2012–2026</code>) with <code>DHW ≥ 4.0</code></td>
+              <td><code>clip(freq_15y / 0.55, 0, 1) × 100</code></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p>
+        <strong>Categorical Tiers:</strong> <code>Low</code> (0–24.9) · <code>Moderate</code> (25–44.9) · <code>High</code> (45–64.9) · <code>Severe</code> (65–79.9) · <code>Critical</code> (80–100) · <code>No Data</code> (missing input). Current global headline averages (<code>meta.json</code>): global ocean 10-yr warming <code>+0.81 °C</code>; GCBD reef-site mean 10-yr warming <code>+0.79 °C</code> (CRW zone-weighted <code>+0.83 °C</code>); post-1981 reef warming rate <code>+0.182 ± 0.016 °C/decade</code>; peak bleaching year <code>2024</code> (<code>84.7%</code> of GCBD sites / <code>97.8%</code> of CRW reef-buffer zone area at Alert 1+).
+      </p>
     </section>
 
     <!-- Section 4 -->
-    <section id="risk-model">
-      <h2>4. Exact Modeling Methodology &amp; Composite Risk Formula</h2>
-
-      <h3>A. Historical Bleaching Stress Reconstruction (1854–2026)</h3>
+    <section id="validation">
+      <h2>4. Validation, Uncertainty &amp; Sensitivity Analysis</h2>
       <p>
-        Daily 5 km satellite SST only began in 1985. To model coral bleaching stress back to 1854, we follow the peer-reviewed monthly
-        <strong>Degree Heating Months (DHM → DHW<sub>eq</sub>)</strong> formulation of <em>Donner et al. (2005)</em> and <em>Logan et al. (2014)</em>:
+        All validation metrics below are reproduced directly from <code>data/processed/validation_summary.json</code>, generated during the live ERSSTv6 + NOAA CRW v3.1 build. To prevent data leakage, the zero-origin DHM→DHW calibration slope (<code>4.464</code>) is fitted strictly on <strong>odd years in <code>2003–2025</code></strong> across all <code>214</code> Virtual Stations and evaluated out-of-sample on held-out <strong>even years (<code>2003–2025</code>)</strong> and held-out <strong>pre-2003 years (<code>1985–2002</code>)</strong> (benchmarked locally against NOAA archives; <code>1985–2002</code> OSTIA records are not redistributed).
       </p>
-      <ul>
-        <li>For every reef's ocean cell, compute its pre-industrial <code>MMM</code> as the maximum of the 12 monthly climatological means during <code>1854–1900</code>.</li>
-        <li>Monthly bleaching HotSpot: <code>HS_m = SST_m − MMM</code> if <code>SST_m ≥ MMM + 1.0 °C</code>, else <code>0</code>.</li>
-        <li>Rolling 3-month Degree Heating Months: <code>DHM_3m = sum(HS over trailing 3 months)</code>.</li>
-        <li>Equivalent Degree Heating Weeks: <code>DHW_eq = DHM_3m × 4.345</code> (30.4375 days ÷ 7 days/week).</li>
-        <li>All global and basin averages are <strong>area-weighted</strong> by each reef's mapped km² from UNEP-WCMC v4.1 (18,420 features totaling 150,252 km²).</li>
-      </ul>
 
-      <h3>B. Composite Thermal Risk Index (0–100) — Custom Heuristic Weights</h3>
-      <div class="callout">
-        <strong>Transparency Note:</strong> NOAA publishes raw <code>SST</code>, <code>HotSpot</code>, <code>DHW</code>, and <code>Bleaching Alert Levels</code>, not a single 0–100 score. The 0–100 <em>Composite Thermal Risk Index</em> below is our own documented composite built from those real physical measurements so users can compare all 214 reef regions and 18,420 sites on a unified scale.
+      <h3>A. Official Ingestion Verification &amp; Strict Temporal-Holdout Proxy Validation</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Evaluation Split</th>
+              <th class="num">N (st-yr)</th>
+              <th class="num">MAE (°C-wk)</th>
+              <th class="num">RMSE (°C-wk)</th>
+              <th class="num">Bias (°C-wk)</th>
+              <th class="num">Pearson r</th>
+              <th class="num">Alert 1 Agr.</th>
+              <th class="num">FP / FN</th>
+              <th class="num">Sens.</th>
+              <th class="num">Spec.</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Official 2003–2025 (All 214 VS)</strong> <span style="color:#556f8c;">(identity check)</span></td>
+              <td class="num">4,922</td>
+              <td class="num">0.00</td>
+              <td class="num">0.00</td>
+              <td class="num">0.00</td>
+              <td class="num">1.000</td>
+              <td class="num">100.0%</td>
+              <td class="num">0 / 0</td>
+              <td class="num">100.0%</td>
+              <td class="num">100.0%</td>
+            </tr>
+            <tr>
+              <td><strong>18-Station Strict Holdout (Combined)</strong></td>
+              <td class="num">522</td>
+              <td class="num">2.16</td>
+              <td class="num">3.25</td>
+              <td class="num">-0.30</td>
+              <td class="num">0.752</td>
+              <td class="num">80.8%</td>
+              <td class="num">49 / 51</td>
+              <td class="num">67.5%</td>
+              <td class="num">86.6%</td>
+            </tr>
+            <tr>
+              <td style="padding-left:20px;">↳ 18-Station Holdout: Even <code>2003–2025</code></td>
+              <td class="num">198</td>
+              <td class="num">3.22</td>
+              <td class="num">4.30</td>
+              <td class="num">-0.38</td>
+              <td class="num">0.658</td>
+              <td class="num">75.8%</td>
+              <td class="num">29 / 19</td>
+              <td class="num">80.4%</td>
+              <td class="num">71.3%</td>
+            </tr>
+            <tr>
+              <td style="padding-left:20px;">↳ 18-Station Holdout: Pre-2003 <code>1985–2002</code></td>
+              <td class="num">324</td>
+              <td class="num">1.51</td>
+              <td class="num">2.38</td>
+              <td class="num">-0.26</td>
+              <td class="num">0.792</td>
+              <td class="num">84.0%</td>
+              <td class="num">20 / 32</td>
+              <td class="num">46.7%</td>
+              <td class="num">92.4%</td>
+            </tr>
+            <tr>
+              <td><strong>All 214 Stations Strict Holdout (Combined)</strong></td>
+              <td class="num">6,206</td>
+              <td class="num">2.00</td>
+              <td class="num">3.08</td>
+              <td class="num">-0.31</td>
+              <td class="num">0.729</td>
+              <td class="num">82.0%</td>
+              <td class="num">588 / 531</td>
+              <td class="num">68.6%</td>
+              <td class="num">87.0%</td>
+            </tr>
+            <tr>
+              <td style="padding-left:20px;">↳ All 214 Holdout: Even <code>2003–2025</code> (<code>R²=0.478</code>)</td>
+              <td class="num">2,354</td>
+              <td class="num">2.89</td>
+              <td class="num">4.04</td>
+              <td class="num">-0.31</td>
+              <td class="num">0.697</td>
+              <td class="num">76.6%</td>
+              <td class="num">342 / 208</td>
+              <td class="num">80.8%</td>
+              <td class="num">73.1%</td>
+            </tr>
+            <tr>
+              <td style="padding-left:20px;">↳ All 214 Holdout: Pre-2003 <code>1985–2002</code></td>
+              <td class="num">3,852</td>
+              <td class="num">1.46</td>
+              <td class="num">2.29</td>
+              <td class="num">-0.30</td>
+              <td class="num">0.651</td>
+              <td class="num">85.2%</td>
+              <td class="num">246 / 323</td>
+              <td class="num">46.6%</td>
+              <td class="num">92.4%</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
-      <table>
-        <thead>
-          <tr>
-            <th>Component</th>
-            <th>Weight</th>
-            <th>Physical Measurement</th>
-            <th>0–100 Normalization Formula</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>1. Warming Burden</strong></td>
-            <td><code>28%</code></td>
-            <td>10-year mean SST anomaly (<code>2017–2026</code> vs. <code>1854–1900</code>)</td>
-            <td><code>clip(ΔT_10y / 1.35 °C, 0, 1) × 100</code></td>
-          </tr>
-          <tr>
-            <td><strong>2. Warming Velocity</strong></td>
-            <td><code>17%</code></td>
-            <td>Linear SST warming slope since 1981 (<code>°C / decade</code>)</td>
-            <td><code>clip(slope_1981 / 0.30, 0, 1) × 100</code></td>
-          </tr>
-          <tr>
-            <td><strong>3. Acute Bleaching Severity</strong></td>
-            <td><code>30%</code></td>
-            <td>Blend of peak &amp; mean annual DHW<sub>eq</sub> over past 10 years</td>
-            <td><code>clip((0.60·maxDHW + 0.40·2.2·meanDHW) / 12.0, 0, 1) × 100</code></td>
-          </tr>
-          <tr>
-            <td><strong>4. Chronic Bleaching Frequency</strong></td>
-            <td><code>25%</code></td>
-            <td>Fraction of last 15 years reaching Alert Level 1 (<code>DHW ≥ 4</code>)</td>
-            <td><code>clip(freq_15y / 0.55, 0, 1) × 100</code></td>
-          </tr>
-        </tbody>
-      </table>
-      <p>
-        <strong>Risk Tiers:</strong> <code>Low</code> (0–24.9) · <code>Moderate</code> (25–44.9) · <code>High</code> (45–64.9) · <code>Severe</code> (65–79.9) · <code>Critical</code> (80–100).
+      <p style="font-size:12.8px;">
+        <strong>Interpretation of Proxy Uncertainty:</strong> While switching to ERSSTv6, CRW reference MMM (<code>1985–1990 + 1993</code>), and Donner (2005) <code>0.0 °C</code> monthly HotSpots substantially reduced bias compared to a pre-industrial <code>1.0 °C</code> threshold baseline (from <code>−1.61</code> to <code>−0.30 °C-weeks</code> on the 18 benchmark stations), substantial station-level error remains (<code>RMSE ~2.3–4.3 °C-weeks</code>, lower sensitivity <code>~47%</code> during lower-stress <code>1985–2002</code> years because coarse monthly <code>2°</code> SST smooths short 1–3 week localized heat spikes). Pre-2003 values should therefore be interpreted as regional historical context, not reef-scale bleaching diagnoses.
       </p>
+
+      <h3>B. Composite Thermal Risk Weight Sensitivity Analysis (All 214 Stations)</h3>
+      <p>
+        To evaluate whether the custom <code>28% / 17% / 30% / 25%</code> weights arbitrarily dictate station rankings, <code>run_risk_sensitivity_analysis()</code> perturbs each weight by <code>±20%</code> (renormalized to sum to 1.0, 8 scenarios) plus an <strong>equal-weights (<code>25/25/25/25</code>)</strong> baseline across all <code>214</code> stations (<code>0</code> excluded):
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Weighting Scenario</th>
+              <th>Normalized Weights (W / V / S / F)</th>
+              <th class="num">Spearman ρ</th>
+              <th class="num">Mean Rank Shift</th>
+              <th class="num">Max Rank Shift</th>
+              <th class="num">Top-10 Overlap</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Summary (All 9 Scenarios)</strong></td>
+              <td>Baseline <code>0.28 / 0.17 / 0.30 / 0.25</code></td>
+              <td class="num"><strong>min 0.9962</strong> (mean 0.9987)</td>
+              <td class="num"><strong>max 3.85</strong></td>
+              <td class="num">20.0</td>
+              <td class="num">90%–100%</td>
+            </tr>
+            <tr>
+              <td>Warming <code>±20%</code></td>
+              <td><code>0.318/0.161/0.284/0.237</code> · <code>0.237/0.180/0.318/0.265</code></td>
+              <td class="num">0.9984–0.9987</td>
+              <td class="num">2.25–2.36</td>
+              <td class="num">10–14</td>
+              <td class="num">90%–100%</td>
+            </tr>
+            <tr>
+              <td>Velocity <code>±20%</code></td>
+              <td><code>0.271/0.197/0.290/0.242</code> · <code>0.290/0.141/0.311/0.259</code></td>
+              <td class="num">0.9991–0.9993</td>
+              <td class="num">1.52–1.80</td>
+              <td class="num">12–14</td>
+              <td class="num">90%–100%</td>
+            </tr>
+            <tr>
+              <td>Severity <code>±20%</code></td>
+              <td><code>0.264/0.160/0.340/0.236</code> · <code>0.298/0.181/0.255/0.266</code></td>
+              <td class="num">0.9997–0.9997</td>
+              <td class="num">0.70–0.73</td>
+              <td class="num">7–9</td>
+              <td class="num">100%</td>
+            </tr>
+            <tr>
+              <td>Frequency <code>±20%</code></td>
+              <td><code>0.267/0.162/0.286/0.286</code> · <code>0.295/0.179/0.316/0.211</code></td>
+              <td class="num">0.9982–0.9989</td>
+              <td class="num">1.89–2.37</td>
+              <td class="num">11–20</td>
+              <td class="num">100%</td>
+            </tr>
+            <tr>
+              <td><strong>Equal Weights (25% each)</strong></td>
+              <td><code>0.250 / 0.250 / 0.250 / 0.250</code></td>
+              <td class="num">0.9962</td>
+              <td class="num">3.85</td>
+              <td class="num">20.0</td>
+              <td class="num">90%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- Section 5 -->
     <section id="limitations">
-      <h2>5. Key Assumptions &amp; Scientific Limitations</h2>
+      <h2>5. Scientific Limitations, Spatial Resolution &amp; Privacy Notice</h2>
       <div class="callout warn">
-        <strong>Thermal Exposure Only:</strong> This model quantifies <em>heat &amp; irradiance exposure</em>. Real-world coral survival also depends on non-thermal pressures not yet modeled here — including ocean acidification (aragonite saturation), local overfishing, coastal nutrient/sediment runoff, tropical cyclones, coral disease, and local species thermal tolerance or adaptation.
+        <strong>Thermal &amp; Irradiance Exposure Only:</strong> GRM quantifies surface thermal and solar exposure. Satellite sea surface temperature is <strong>not</strong> depth-resolved lagoon or reef-crest temperature, and elevated DHW does <strong>not</strong> guarantee coral bleaching or mortality. Biological outcomes also depend on local species composition, symbiont thermal tolerance, water depth, internal waves, cloud shading, ocean acidification, cyclones, disease, overfishing, and coastal runoff.
       </div>
       <ul>
-        <li><strong>Spatial Resolution Differences:</strong> Historical 1854–1939 maps use <code>2°×2°</code> (~220 km) NOAA ERSSTv5; 1940–2026 historical maps upgrade automatically to <code>0.5°</code> ECMWF ERA5 (with full <code>0.25°</code> accumulated solar); Live Satellite mode uses <code>0.25°</code> global grids with native <strong>5 km</strong> NOAA CoralTemp sampling at all 18,420 reefs. Coarse historical cells cannot resolve small lagoon microclimates or local cold-water upwelling.</li>
-        <li><strong>Pre-Industrial vs. Modern MMM Baseline:</strong> Historical 1854–2026 DHW<sub>eq</sub> uses the <code>1854–1900</code> MMM so long-term warming since the 19th century is visible, whereas operational Live Satellite DHW uses NOAA CRW's official <code>1985–1993</code> MMM climatology.</li>
-        <li><strong>Monthly vs. Daily DHW:</strong> Monthly-mean SST smooths out brief 1–2 week heat spikes, so historical monthly <code>DHW_eq</code> can differ slightly from daily satellite DHW at specific coastal reefs.</li>
-        <li><strong>Deseasonalized Partial Year (2026):</strong> Because 2026 data extends through November 2026, annual anomalies average monthly anomalies relative to each month's climatology to prevent seasonal bias.</li>
-        <li><strong>Centroid Filtering:</strong> 9 of 18,429 UNEP-WCMC reef features had inland multipart/antimeridian geometric centroids (&gt;280 km from valid ocean cells) and were filtered out, leaving 18,420 valid coastal reef features.</li>
-        <li><strong>Live Cloud Smoothing:</strong> Real-time global Solar <code>W/m²</code> and UV Index apply a 3-pass Gaussian spatial smoothing filter to the live <code>12×24</code> Open-Meteo cloud grid so regional weather fronts display smoothly without grid-cell artifacts; exact station-level live W/m², UV, and cloud % in the Reef Inspector come directly from unsmoothed Open-Meteo point queries.</li>
+        <li><strong>Coarse Historical Spatial Resolution:</strong> <code>1850–2026</code> NOAA ERSSTv6 (<code>2°×2°</code>, ~220 km) and <code>1940–2026</code> ECMWF ERA5 (<code>0.5°</code> display / <code>0.25°</code> cumulative solar) cannot resolve reef-scale lagoon microclimates, narrow straits, or localized cold-water upwelling.</li>
+        <li><strong>Pre-2003 Estimated Proxy vs. Official Satellite DHW:</strong> Thermal stress values for <code>1850–2002</code> are estimated monthly DHM proxies scaled to DHW-equivalent units (Section 3.3 &amp; Section 4), not official NOAA CRW daily satellite DHW or direct observations of coral bleaching.</li>
+        <li><strong>Heuristic Composite Score Interpretation:</strong> The <code>0–100</code> Composite Thermal Risk Score is an exploratory comparative prioritization tool summarizing multi-decadal heat exposure, <em>not</em> a calibrated probability of bleaching or mortality.</li>
+        <li><strong>Live <code>0.25°</code> DHW Block-Maximum Aggregation:</strong> On the Live Satellite 3D globe texture, daily 5 km NOAA CRW DHW (<code>3600×7200</code>) is aggregated to <code>0.25°</code> (<code>720×1440</code>) via a <strong><code>5×5</code> block maximum</strong> (<code>5x5_block_max_0.25deg</code>) so acute coastal hotspots are preserved rather than diluted by adjacent open-ocean pixels (while SST and SSTA use <code>5×5</code> block means). Individual reef dots and stations always display native 5 km sampling or official 90th-percentile Virtual Station values.</li>
+        <li><strong>Missing Data vs. No Stress &amp; Coastal Fallback:</strong> Missing satellite pixels (e.g., land-masked nearshore lagoons or cloud/ice gaps) are encoded with explicit binary sentinels (<code>-128</code> for <code>int8</code>, <code>255</code> for <code>uint8</code>; see <code>docs/BINARY_FORMATS.md</code>) and rendered as <code>No Data</code> (<code>#94a3b8</code>), never coerced to <code>0.0</code>. When an exact 5 km pixel is masked, GRM searches up to <code>≤15 km</code> for the nearest valid ocean pixel and records the exact sampling distance in <code>rt_reef_sampling.bin</code> (in the <code>2026-12-09</code> snapshot: <code>13,766</code> exact 5 km, <code>513</code> coastal fallback, <code>10</code> missing).</li>
+        <li><strong>Reef Sites vs. Benthic Coral Area:</strong> The <code>14,289</code> GCBD points represent <em>surveyed warm-water reef locations</em>, not a wall-to-wall benthic coral reef inventory or benthic coral cover area. Similarly, NOAA CRW <code>reef_zone_area_km2</code> (<code>8,621,938.5 km²</code> total across 214 Virtual Stations) is the WGS84 authalic geodesic area of NOAA's official <strong>5 km reef-buffer station polygons</strong>, not benthic coral cover area.</li>
+        <li><strong>Deseasonalized Partial Year (2026):</strong> Because <code>2026</code> historical monthly records extend through <code>2026-11</code>, annual anomalies average monthly anomalies relative to each calendar month's climatology to avoid winter/summer sampling bias.</li>
+        <li><strong>Third-Party Network &amp; Privacy Disclosure:</strong> Global Reef Monitor sets no cookies and runs no analytics trackers. When you switch the Base Map to <strong>Satellite Earth</strong>, your browser sends standard HTTPS tile requests directly to the active satellite tile provider (<code>https://ibasemaps-api.arcgis.com/</code> when authenticated Esri imagery is configured in production, or <code>https://tiles.maps.eox.at/</code> and <code>https://gibs.earthdata.nasa.gov/</code> in keyless fallback mode), which receives your IP address and user-agent string under that provider's privacy policy. All other application code, styles, fonts, vector boundaries, and scientific data files are served from the GRM origin.</li>
       </ul>
     </section>
 
     <!-- Section 6 -->
     <section id="sources">
-      <h2>6. Authoritative Data Sources, Citations &amp; Licenses</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Dataset / Service</th>
-            <th>Provider</th>
-            <th>Coverage &amp; Resolution</th>
-            <th>License / Attribution</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td><strong>NOAA ERSSTv5</strong></td>
-            <td>NOAA NCEI / PSL</td>
-            <td>1854–2026 monthly, 2°×2°</td>
-            <td>U.S. Public Domain (<a href="https://psl.noaa.gov/data/gridded/data.noaa.ersst.v5.html" target="_blank" rel="noopener">NOAA PSL</a>; Huang et al., 2017)</td>
-          </tr>
-          <tr>
-            <td><strong>ECMWF ERA5 Monthly Reanalysis</strong></td>
-            <td>Copernicus Climate Change Service (C3S / CDS)</td>
-            <td>1940–2026 monthly, 0.25° SST &amp; <code>ssrd</code> solar</td>
-            <td><a href="https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-monthly-means" target="_blank" rel="noopener">CC BY 4.0 / Copernicus License</a> (Hersbach et al., 2020)</td>
-          </tr>
-          <tr>
-            <td><strong>Copernicus Climate Pulse Daily SST</strong></td>
-            <td>ECMWF / C3S</td>
-            <td>1979–present daily, 60°S–60°N ocean</td>
-            <td><a href="https://pulse.climate.copernicus.eu/" target="_blank" rel="noopener">CC BY 4.0</a> (Contains modified C3S information)</td>
-          </tr>
-          <tr>
-            <td><strong>NOAA Coral Reef Watch 5 km (v3.1)</strong></td>
-            <td>NOAA NESDIS STAR</td>
-            <td>Daily near-real-time 5 km SST, SSTA, DHW &amp; 214 Virtual Stations</td>
-            <td>U.S. Public Domain (<a href="https://coralreefwatch.noaa.gov/" target="_blank" rel="noopener">NOAA CRW</a>; Liu et al., 2014)</td>
-          </tr>
-          <tr>
-            <td><strong>Global Distribution of Coral Reefs (v4.1)</strong></td>
-            <td>UNEP-WCMC, WorldFish, WRI, TNC</td>
-            <td>18,420 warm-water coral reef locations (150,252 km²)</td>
-            <td><a href="https://data.unep-wcmc.org/datasets/1" target="_blank" rel="noopener">UNEP-WCMC General Data License</a> (non-commercial / attribution)</td>
-          </tr>
-          <tr>
-            <td><strong>CoralWatch Global Diver Surveys</strong></td>
-            <td>University of Queensland / ALA BioCollect</td>
-            <td>Live recent citizen-science diver bleaching surveys (Scores 1–6)</td>
-            <td><a href="https://coralwatch.org/" target="_blank" rel="noopener">CoralWatch / ALA</a> (Siebeck et al., 2006)</td>
-          </tr>
-          <tr>
-            <td><strong>Live Solar, UV, Clouds &amp; Marine SST</strong></td>
-            <td>Open-Meteo</td>
-            <td>Real-time hourly weather &amp; marine forecasts</td>
-            <td><a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">CC BY 4.0</a> (non-commercial free tier)</td>
-          </tr>
-          <tr>
-            <td><strong>World Imagery Satellite Base Map</strong></td>
-            <td>Esri / Maxar / Earthstar Geographics</td>
-            <td>Global zoom z0–z17 satellite imagery</td>
-            <td><a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener">Esri World Imagery Terms of Use</a></td>
-          </tr>
-          <tr>
-            <td><strong>Natural Earth 50m Borders &amp; Coastlines</strong></td>
-            <td>Natural Earth</td>
-            <td>1:50m global coastlines &amp; 241 country polygons</td>
-            <td>Public Domain (<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">naturalearthdata.com</a>)</td>
-          </tr>
-          <tr>
-            <td><strong>Visualization Libraries</strong></td>
-            <td>MapLibre GL JS v5 · Chart.js v4</td>
-            <td>Client-side 3D WebGL Globe &amp; interactive charts</td>
-            <td>BSD-3-Clause (MapLibre) · MIT (Chart.js)</td>
-          </tr>
-        </tbody>
-      </table>
+      <h2>6. Complete Dataset Catalogue, Citations, DOIs &amp; Licenses</h2>
+      <p>
+        Every active dataset, live API, basemap, and vendored visualization library is catalogued below with its exact resolution pipeline, data type, DOI/citation, license, and permitted use. Full verbatim license texts and notices ship in <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer"><code>THIRD_PARTY_NOTICES.md</code></a>.
+      </p>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Dataset / Service (Version / ID)</th>
+              <th>Provider</th>
+              <th>Native → Processing → Display Resolution</th>
+              <th>Coverage &amp; Update Freq.</th>
+              <th>Data Type</th>
+              <th>Citation &amp; DOI</th>
+              <th>License &amp; Permitted Use</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>NOAA ERSSTv6</strong><br /><code>sst.mnmean.nc</code></td>
+              <td>NOAA NCEI / PSL</td>
+              <td><code>2°×2°</code> → <code>2°×2°</code> → <code>2°×2°</code> (<code>89×180</code>)</td>
+              <td><code>1850-01</code> to <code>2026-11</code> (Monthly; build-time)</td>
+              <td>Observation / Reconstructed</td>
+              <td>Huang et al. (2025), <em>J. Climate</em> · <a href="https://doi.org/10.1175/JCLI-D-23-0707.1" target="_blank" rel="noopener noreferrer">10.1175/JCLI-D-23-0707.1</a>, <a href="https://doi.org/10.1175/JCLI-D-24-0185.1" target="_blank" rel="noopener noreferrer">10.1175/JCLI-D-24-0185.1</a></td>
+              <td>U.S. Gov. Public Domain · Unrestricted (commercial &amp; non-commercial)</td>
+            </tr>
+            <tr>
+              <td><strong>ECMWF ERA5 Monthly Reanalysis</strong><br /><code>reanalysis-era5-single-levels-monthly-means</code> (<code>sst</code>, <code>ssrd</code>)</td>
+              <td>Copernicus C3S / ECMWF</td>
+              <td><code>0.25°</code> → <code>0.5°</code> annual / <code>0.25°</code> cumul. → <code>0.5°</code> / <code>0.25°</code></td>
+              <td><code>1940-01</code> to <code>2026-11</code> (Monthly; build-time)</td>
+              <td>Reanalysis</td>
+              <td>Hersbach et al. (2020), <em>QJRMS</em> · <a href="https://doi.org/10.1002/qj.3803" target="_blank" rel="noopener noreferrer">10.1002/qj.3803</a> · CDS <a href="https://doi.org/10.24381/cds.f17050d7" target="_blank" rel="noopener noreferrer">10.24381/cds.f17050d7</a></td>
+              <td><a href="https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-monthly-means" target="_blank" rel="noopener noreferrer">CC BY 4.0 / Copernicus License</a> · Commercial &amp; non-commercial with C3S disclaimer</td>
+            </tr>
+            <tr>
+              <td><strong>Copernicus Climate Pulse Daily SST</strong><br /><code>era5_daily_series_sst_60S-60N_ocean.csv</code></td>
+              <td>Copernicus C3S / ECMWF</td>
+              <td>Global <code>60°S–60°N</code> ocean mean → 365-day DOY → Chart</td>
+              <td><code>1979–present</code> (Daily; refreshed <code>07:00 UTC</code>)</td>
+              <td>Reanalysis</td>
+              <td>ECMWF / C3S Climate Pulse (<a href="https://pulse.climate.copernicus.eu/" target="_blank" rel="noopener noreferrer">pulse.climate.copernicus.eu</a>)</td>
+              <td>CC BY 4.0 (inferred from ERA5) · Commercial &amp; non-commercial with C3S disclaimer</td>
+            </tr>
+            <tr>
+              <td><strong>NOAA Coral Reef Watch (CRW) v3.1</strong><br />5 km Daily &amp; Annual GHRSST + <code>214</code> Virtual Stations (<code>2003–present</code> only)</td>
+              <td>NOAA NESDIS STAR</td>
+              <td><code>0.05°</code> (~5 km) → native 5 km site / <code>0.25°</code> live (<code>5×5</code> max DHW) / <code>0.5°</code> &amp; <code>2°</code> hist. → Globe &amp; Inspector</td>
+              <td><code>2003–2026</code> (Daily <code>07:00 UTC</code> refresh; <code>1985–2002</code> OSTIA excluded)</td>
+              <td>Satellite</td>
+              <td>Liu et al. (2014); Skirving et al. (2020), <a href="https://doi.org/10.3390/rs12233856" target="_blank" rel="noopener noreferrer">10.3390/rs12233856</a> · NCEI <a href="https://doi.org/10.25921/nabc-kh20" target="_blank" rel="noopener noreferrer">10.25921/nabc-kh20</a>, <a href="https://doi.org/10.25921/6jgr-pt28" target="_blank" rel="noopener noreferrer">10.25921/6jgr-pt28</a></td>
+              <td>U.S. Gov. Public Domain (<code>2003–present</code>) · Unrestricted; <code>1985–2002</code> Crown Copyright 2010 OSTIA excluded</td>
+            </tr>
+            <tr>
+              <td><strong>Global Coral Bleaching Database (GCBD v1.0)</strong><br />SQLite archive</td>
+              <td>van Woesik &amp; Kratochwill (Florida Tech / Figshare)</td>
+              <td>Point coordinates → <code>14,289</code> sites &amp; <code>450</code> pins → Globe points</td>
+              <td><code>1980–2020</code> (Static v1.0 release)</td>
+              <td>Observation (Field Surveys)</td>
+              <td>van Woesik &amp; Kratochwill (2022), <em>Sci. Data</em> · <a href="https://doi.org/10.1038/s41597-022-01121-y" target="_blank" rel="noopener noreferrer">10.1038/s41597-022-01121-y</a> · <a href="https://doi.org/10.6084/m9.figshare.17076290" target="_blank" rel="noopener noreferrer">10.6084/m9.figshare.17076290</a></td>
+              <td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener noreferrer">CC0 1.0 Public Domain</a> · Unrestricted (commercial &amp; non-commercial)</td>
+            </tr>
+            <tr>
+              <td><strong>Esri World Imagery (Authenticated)</strong><br />ArcGIS Location Platform (<code>ibasemaps-api.arcgis.com</code>, production secret)</td>
+              <td>Esri / Maxar / Earthstar Geographics</td>
+              <td>Sub-meter to <code>15 m</code> native (<code>z0–z17</code>) → streamed live when <code>ARCGIS_API_KEY</code> is configured</td>
+              <td>Multi-date global mosaic (Live tile stream)</td>
+              <td>Satellite Imagery</td>
+              <td><a href="https://location.arcgis.com/help/licensing-and-attribution/" target="_blank" rel="noopener noreferrer">ArcGIS Location Platform</a></td>
+              <td>Esri Master Agreement E204 / Basemaps API key (referrer-restricted; mandatory on-map attribution; never committed to Git)</td>
+            </tr>
+            <tr>
+              <td><strong>EOX Sentinel-2 Cloudless 2024</strong><br /><code>s2cloudless-2024_3857</code> (keyless fallback)</td>
+              <td>EOX IT Services GmbH (Copernicus Sentinel-2)</td>
+              <td><code>10 m</code> native (<code>z0–z14</code>) → streamed live by browser → oversampled <code>&gt;z14</code></td>
+              <td>2024 global cloudless mosaic (Live tile stream)</td>
+              <td>Satellite Imagery</td>
+              <td><a href="https://s2maps.eu" target="_blank" rel="noopener noreferrer">s2maps.eu</a> (Contains modified Copernicus Sentinel data 2024)</td>
+              <td><a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-NC-SA 4.0</a> · Non-commercial (use 2016 <code>s2cloudless_3857</code> CC BY 4.0 or EOX commercial license for commercial use)</td>
+            </tr>
+            <tr>
+              <td><strong>NASA GIBS — Blue Marble Next Generation</strong><br />WMTS / XYZ tiles (base fallback)</td>
+              <td>NASA ESDIS (GIBS)</td>
+              <td><code>500 m</code> native (<code>z0–z8</code>) → streamed live by browser → <code>z0–z8</code> native</td>
+              <td>Static global composite (Live tile stream)</td>
+              <td>Satellite Imagery</td>
+              <td>NASA Earth Science Data and Information System (<a href="https://gibs.earthdata.nasa.gov/" target="_blank" rel="noopener noreferrer">gibs.earthdata.nasa.gov</a>)</td>
+              <td>U.S. Public Domain / NASA Open Data Policy · Requires GIBS acknowledgement; no NASA logo/endorsement</td>
+            </tr>
+            <tr>
+              <td><strong>Open-Meteo Weather &amp; Marine APIs</strong><br /><code>v1/forecast</code> &amp; <code>v1/marine</code></td>
+              <td>Open-Meteo (Copernicus Marine / C3S / NWP)</td>
+              <td>NWP native → <code>18×36</code> 24h UTC grid + <code>214</code> station points → 2K canvas &amp; Inspector</td>
+              <td>24-hour UTC forecast (Refreshed daily <code>07:00 UTC</code>)</td>
+              <td>Forecast (NWP)</td>
+              <td>Zippenfenig (2023), <a href="https://doi.org/10.5281/ZENODO.7970649" target="_blank" rel="noopener noreferrer">10.5281/ZENODO.7970649</a> · CMEMS <a href="https://doi.org/10.48670/moi-00017" target="_blank" rel="noopener noreferrer">moi-00017</a>, <a href="https://doi.org/10.48670/moi-00016" target="_blank" rel="noopener noreferrer">moi-00016</a> · C3S <a href="https://doi.org/10.24381/cds.adbb2d47" target="_blank" rel="noopener noreferrer">cds.adbb2d47</a></td>
+              <td><a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener noreferrer">CC BY 4.0 data</a> · <strong>Free Tier API strictly non-commercial (&lt;10,000 calls/day)</strong></td>
+            </tr>
+            <tr>
+              <td><strong>Natural Earth Vector Assets</strong><br /><code>ne_50m_admin_0_countries</code>, <code>ne_50m_coastline</code>, <code>ne_10m_reefs</code></td>
+              <td>Natural Earth</td>
+              <td><code>1:50m</code> &amp; <code>1:10m</code> vectors → GeoJSON → Vector overlays</td>
+              <td>Static vendored assets</td>
+              <td>Vector</td>
+              <td>Natural Earth (<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">naturalearthdata.com</a>)</td>
+              <td>Public Domain · Unrestricted</td>
+            </tr>
+            <tr>
+              <td><strong>Marine Regions World EEZ / Land Union</strong><br />VLIZ WFS (optional build-time lookup)</td>
+              <td>Flanders Marine Institute (VLIZ)</td>
+              <td>Point-in-polygon lookup only (no raw polygons redistributed)</td>
+              <td>Optional build-time metadata lookup</td>
+              <td>Derived Metadata</td>
+              <td>Flanders Marine Institute (2023) · <a href="https://doi.org/10.14284/632" target="_blank" rel="noopener noreferrer">10.14284/632</a></td>
+              <td>CC BY 4.0 · Attribution required; no raw geometries redistributed</td>
+            </tr>
+            <tr>
+              <td><strong>GRM Derived Proxy &amp; Composite Risk</strong><br /><code>scripts/risk_model.py</code></td>
+              <td>Global Reef Monitor (GRM)</td>
+              <td><code>2°</code> ERSSTv6 / <code>0.5°</code> ERA5 / 5 km CRW → Binary grids &amp; JSON</td>
+              <td><code>1850–2026</code> (Build-time &amp; daily)</td>
+              <td>Derived</td>
+              <td>Donner et al. (2005); Spillman et al. (2011); Mason et al. (2025)</td>
+              <td>Original code: Apache 2.0 (does not cover third-party datasets)</td>
+            </tr>
+            <tr>
+              <td><strong>MapLibre GL JS <code>v5.2.0</code> &amp; Chart.js <code>v4.4.3</code></strong><br />Vendored in <code>web/vendor/</code></td>
+              <td>MapLibre Contributors · Chart.js Contributors</td>
+              <td>Client-side 3D WebGL Globe &amp; interactive 2D charts</td>
+              <td>Pinned vendored releases</td>
+              <td>Library</td>
+              <td><code>maplibre-gl-js v5.2.0</code> · <code>Chart.js v4.4.3</code></td>
+              <td>BSD-3-Clause (MapLibre, incl. mapbox-gl-js, d3-color; MIT glfx.js) · MIT (Chart.js)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="attr-box">
+        <h3>Mandatory Third-Party Attribution &amp; Disclaimer Statements</h3>
+        <ul>
+          <li><strong>Copernicus Climate Change Service (C3S / ECMWF ERA5 &amp; Climate Pulse):</strong> Contains modified Copernicus Climate Change Service information [2026]. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.</li>
+          <li><strong>Esri World Imagery (Authenticated Production Tier):</strong> Powered by Esri | Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community. Enabled only when a scoped <code>ARCGIS_API_KEY</code> secret is injected into build-time <code>_site/config.js</code> (never committed to Git).</li>
+          <li><strong>EOX Sentinel-2 Cloudless 2024 (Keyless Fallback):</strong> Sentinel-2 cloudless - <a href="https://s2maps.eu" target="_blank" rel="noopener noreferrer">https://s2maps.eu</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024). Licensed CC BY-NC-SA 4.0 (non-commercial).</li>
+          <li><strong>NASA GIBS / ESDIS (Base Fallback):</strong> We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS). NASA logos and identifiers are not in the public domain, and imagery use does not imply NASA endorsement.</li>
+          <li><strong>Open-Meteo &amp; Underlying Copernicus Services:</strong> <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Weather data by Open-Meteo.com</a> (CC BY 4.0 data; Free Tier API is strictly non-commercial, &lt;10,000 calls/day). Generated using E.U. Copernicus Marine Service Information (<a href="https://doi.org/10.48670/moi-00017" target="_blank" rel="noopener noreferrer">https://doi.org/10.48670/moi-00017</a>, <a href="https://doi.org/10.48670/moi-00016" target="_blank" rel="noopener noreferrer">https://doi.org/10.48670/moi-00016</a>) and Copernicus Climate Change Service information (<a href="https://doi.org/10.24381/cds.adbb2d47" target="_blank" rel="noopener noreferrer">https://doi.org/10.24381/cds.adbb2d47</a>).</li>
+          <li><strong>NOAA ERSSTv6 &amp; NOAA CRW v3.1 (<code>2003–present</code>):</strong> U.S. Government Public Domain; use does not imply endorsement by NOAA. Pre-2003 (<code>1985–2002</code>) UK Met Office OSTIA Crown Copyright 2010 CRW records are excluded from redistribution.</li>
+          <li><strong>Software License Scope:</strong> Global Reef Monitor's original source code is licensed under Apache License 2.0 (Copyright © 2026 Johannes Janning), which does <em>not</em> cover or sublicense any third-party dataset, imagery, API, or vendored library. See <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer"><code>THIRD_PARTY_NOTICES.md</code></a> for complete verbatim notices.</li>
+        </ul>
+      </div>
     </section>
 
     <footer>
-      <div>Global Reef Monitor (GRM) · Built from open scientific observations (1854–2026)</div>
+      <div>Global Reef Monitor (GRM) · Built from openly licensed scientific datasets (1850–2026) · <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer" style="color:#0074b2; text-decoration:none; font-weight:700;">Third-Party Notices &amp; Licenses</a></div>
       <div style="margin-top:6px;">
         <strong>Model Builder &amp; Contact:</strong> Johannes Janning ·
         <a href="mailto:johannesjanning@yahoo.com" style="color:#0074b2; text-decoration:none; font-weight:700;">johannesjanning@yahoo.com</a>

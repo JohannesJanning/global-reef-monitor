@@ -88,36 +88,96 @@ html, body {
   outline: none;
 }
 
-#globe-map .maplibregl-ctrl-bottom-right,
-#globe-map .maplibregl-ctrl-bottom-left {
-  display: none;
+#globe-map .maplibregl-ctrl-bottom-right {
+  bottom: 132px;
+  right: 12px;
+  z-index: 16;
 }
 
-.aca-pill {
+#globe-map .maplibregl-ctrl-attrib {
+  background: rgba(255, 255, 255, 0.88);
+  color: var(--text-dim);
+  font-family: var(--font-sans);
+  font-size: 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 56, 130, 0.14);
+}
+
+#globe-map .maplibregl-ctrl-attrib a {
+  color: var(--brand-cerulean);
+}
+
+/* On-Globe Status & Layer Availability Banners */
+#globe-banners {
   position: fixed;
-  bottom: 128px;
+  top: 78px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 17;
-  background: rgba(255, 255, 255, 0.94);
-  color: var(--brand-marine);
-  border: 1px solid rgba(0, 116, 178, 0.24);
-  border-radius: 999px;
-  padding: 5px 13px;
-  font-size: 11px;
-  font-weight: 700;
-  box-shadow: 0 6px 20px rgba(1, 27, 55, 0.14);
-  backdrop-filter: blur(8px);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: center;
-  max-width: 90vw;
+  gap: 6px;
+  pointer-events: none;
+  max-width: min(560px, 88vw);
 }
 
-.aca-pill.hidden {
+.globe-banner {
+  pointer-events: auto;
+  border-radius: 12px;
+  padding: 6px 14px;
+  font-size: 11.2px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 6px 20px rgba(1, 27, 55, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.globe-banner.hidden {
   display: none;
+}
+
+.globe-banner.info {
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--brand-marine);
+  border: 1px solid rgba(0, 116, 178, 0.28);
+  border-radius: 999px;
+}
+
+.globe-banner.warn {
+  background: rgba(255, 251, 235, 0.96);
+  color: #92400e;
+  border: 1px solid rgba(217, 119, 6, 0.42);
+}
+
+/* Always-Visible Compact Attribution Bar */
+#map-attribution-bar {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: 103px;
+  z-index: 19;
+  background: rgba(255, 255, 255, 0.93);
+  border: 1px solid rgba(0, 56, 130, 0.14);
+  border-radius: 10px;
+  padding: 3px 12px;
+  font-size: 10px;
+  line-height: 1.35;
+  color: var(--text-dim);
+  text-align: center;
+  box-shadow: 0 2px 8px rgba(1, 27, 55, 0.05);
+  backdrop-filter: blur(6px);
+}
+
+#map-attribution-bar a {
+  color: var(--brand-cerulean);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+#map-attribution-bar a:hover {
+  text-decoration: underline;
 }
 
 #ocean-opacity-slider {
@@ -165,56 +225,6 @@ html, body {
   color: #0074b2;
   box-shadow: 0 2px 8px rgba(1, 27, 55, 0.15);
   z-index: 12;
-}
-
-/* On-Globe 5m Reef Detail Floating Legend HUD (shown only when zoomed close) */
-#detail-patch-hud {
-  position: fixed;
-  bottom: 128px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 17;
-  background: rgba(255, 255, 255, 0.93);
-  border: 1px solid rgba(0, 116, 178, 0.24);
-  border-radius: 12px;
-  padding: 7px 12px;
-  box-shadow: 0 8px 24px rgba(1, 27, 55, 0.14);
-  backdrop-filter: blur(10px);
-  max-width: 90vw;
-}
-
-#detail-patch-hud.hidden {
-  display: none;
-}
-
-.dph-head {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--brand-marine);
-  margin-bottom: 4px;
-  text-align: center;
-}
-
-.dph-legend {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 5px 11px;
-  font-size: 10.5px;
-  color: var(--brand-navy);
-}
-
-.dph-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.dph-swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  border: 1px solid rgba(1, 27, 55, 0.16);
 }
 
 /* Loading Overlay */
@@ -501,7 +511,7 @@ html, body {
   position: fixed;
   top: 78px;
   right: 12px;
-  max-height: calc(100vh - 196px);
+  max-height: calc(100vh - 220px);
   overflow-y: auto;
   z-index: 18;
   width: 286px;
@@ -558,6 +568,14 @@ body.inspector-open #layer-controls {
   border: 1px solid rgba(13, 148, 136, 0.2);
   border-radius: 8px;
   padding: 4px 8px;
+  line-height: 1.35;
+}
+
+.live-meta-note.stale-warn {
+  color: #92400e;
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.45);
+  font-weight: 600;
 }
 
 .segmented.two-col {
@@ -713,66 +731,30 @@ body.inspector-open #layer-controls {
   color: var(--text-dim);
 }
 
-/* Inline 5m Satellite & Allen Coral Atlas Preview inside Reef Inspector */
-.mini-reef-card {
-  padding: 9px 10px;
-}
-
-.mini-map-wrap {
-  position: relative;
-  width: 100%;
-  height: 185px;
-  border-radius: 9px;
-  overflow: hidden;
-  border: 1px solid rgba(0, 56, 130, 0.14);
-  background: #0b2640;
-}
-
-#insp-mini-map {
-  width: 100%;
-  height: 100%;
-}
-
-.mini-map-pill {
-  position: absolute;
-  top: 7px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 500;
-  background: rgba(255, 255, 255, 0.92);
-  color: var(--brand-marine);
-  border: 1px solid rgba(0, 116, 178, 0.25);
-  border-radius: 999px;
-  padding: 2px 9px;
-  font-size: 10px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.mini-map-pill.hidden {
-  display: none;
-}
-
-.mini-map-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
+.cw-ext-note {
   margin-top: 7px;
   font-size: 10px;
-  color: var(--text-secondary);
+  color: var(--text-dim);
 }
 
-.mm-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+.cw-ext-note a,
+.live-credit a {
+  color: var(--brand-cerulean);
+  font-weight: 700;
+  text-decoration: none;
 }
 
-.mm-swatch {
-  width: 8px;
-  height: 8px;
-  border-radius: 2px;
-  border: 1px solid rgba(1, 27, 55, 0.16);
+.cw-ext-note a:hover,
+.live-credit a:hover {
+  text-decoration: underline;
+}
+
+.live-credit {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(0, 116, 178, 0.12);
+  font-size: 9.8px;
+  color: var(--text-dim);
 }
 
 .clock-actions {
@@ -825,175 +807,6 @@ body.inspector-open #layer-controls {
   font-weight: 700;
   color: var(--brand-navy);
   font-variant-numeric: tabular-nums;
-}
-
-.reef-zoom-cta {
-  width: 100%;
-  border: none;
-  border-radius: 11px;
-  padding: 10px 13px;
-  background: linear-gradient(135deg, #0074b2 0%, #003882 100%);
-  color: #ffffff;
-  font-family: var(--font-sans);
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  box-shadow: 0 5px 14px rgba(0, 116, 178, 0.25);
-  transition: filter 0.15s ease, transform 0.1s ease;
-}
-
-.reef-zoom-cta:hover {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-}
-
-/* 5m Allen Coral Atlas Reef Zoom Explorer Modal */
-.reef-zoom-card {
-  width: min(1140px, 95vw);
-  height: min(820px, 90vh);
-  border-radius: 18px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 116, 178, 0.22);
-  box-shadow: 0 28px 72px rgba(1, 27, 55, 0.28);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.reef-zoom-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
-  background: #f5f8fc;
-  border-bottom: 1px solid var(--panel-border);
-  flex-wrap: wrap;
-}
-
-.rz-eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--brand-cerulean);
-}
-
-.reef-zoom-head h2 {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--brand-navy);
-  margin: 1px 0 2px;
-}
-
-.rz-metrics {
-  font-size: 11.5px;
-  color: var(--text-secondary);
-}
-
-.rz-controls {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.rz-controls .segmented {
-  min-width: 280px;
-}
-
-.rz-opacity {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.rz-opacity input {
-  width: 78px;
-  accent-color: var(--brand-cerulean);
-}
-
-.rz-controls a.mini-refresh-btn {
-  text-decoration: none;
-  padding: 5px 10px;
-  font-size: 11px;
-}
-
-.rz-map-wrap {
-  position: relative;
-  flex: 1;
-  background: #0a2540;
-}
-
-#reef-zoom-map {
-  width: 100%;
-  height: 100%;
-}
-
-.rz-status-pill {
-  position: absolute;
-  top: 12px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 600;
-  background: rgba(255, 255, 255, 0.94);
-  color: var(--brand-marine);
-  border: 1px solid rgba(0, 116, 178, 0.25);
-  border-radius: 999px;
-  padding: 5px 14px;
-  font-size: 11.5px;
-  font-weight: 700;
-  box-shadow: 0 4px 16px rgba(1, 27, 55, 0.16);
-}
-
-.rz-status-pill.hidden {
-  display: none;
-}
-
-.rz-legend-box {
-  position: absolute;
-  bottom: 14px;
-  left: 14px;
-  z-index: 600;
-  background: rgba(255, 255, 255, 0.93);
-  border: 1px solid rgba(0, 56, 130, 0.16);
-  border-radius: 12px;
-  padding: 9px 12px;
-  box-shadow: 0 8px 24px rgba(1, 27, 55, 0.16);
-  max-width: 310px;
-  backdrop-filter: blur(8px);
-}
-
-.rz-leg-title {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: var(--brand-marine);
-  margin-bottom: 6px;
-}
-
-.rz-leg-grid {
-  display: grid;
-  grid-template-columns: repeat(2, auto);
-  gap: 4px 12px;
-  font-size: 10.8px;
-  color: var(--brand-navy);
-}
-
-.rz-leg-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.rz-leg-swatch {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  border: 1px solid rgba(1, 27, 55, 0.18);
-  flex-shrink: 0;
 }
 
 .control-group {
@@ -1069,7 +882,7 @@ body.inspector-open #layer-controls {
   position: fixed;
   top: 78px;
   left: 12px;
-  bottom: 106px;
+  bottom: 132px;
   width: 392px;
   z-index: 18;
   border-radius: var(--radius);
@@ -1370,6 +1183,7 @@ body.inspector-open #layer-controls {
 .tier-High     { background: #fef3c7; color: #b45309; border: 1px solid rgba(217, 119, 6, 0.25); }
 .tier-Moderate { background: #e0f2fe; color: #005b8f; border: 1px solid rgba(0, 116, 178, 0.25); }
 .tier-Low      { background: #ccfbf1; color: #0f766e; border: 1px solid rgba(13, 148, 136, 0.25); }
+.tier-NoData   { background: #f1f5f9; color: #475569; border: 1px solid rgba(100, 116, 139, 0.28); }
 
 /* Basin Cards */
 .basin-list {
@@ -1435,7 +1249,7 @@ body.inspector-open #layer-controls {
   position: fixed;
   top: 78px;
   right: 12px;
-  bottom: 106px;
+  bottom: 132px;
   width: 376px;
   z-index: 19;
   border-radius: var(--radius);
@@ -1580,6 +1394,19 @@ body.inspector-open #layer-controls {
   height: 10px;
 }
 
+.heuristic-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--brand-marine);
+  letter-spacing: 0.01em;
+}
+
+.heuristic-sub {
+  font-size: 9.8px;
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 .rank-line {
   font-size: 12.2px;
   font-weight: 700;
@@ -1590,6 +1417,29 @@ body.inspector-open #layer-controls {
   font-family: var(--font-serif);
   font-size: 11px;
   color: var(--text-dim);
+  line-height: 1.4;
+}
+
+.jump-station-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 5px;
+  background: #e8f3fb;
+  color: var(--brand-marine);
+  border: 1px solid rgba(0, 116, 178, 0.3);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.jump-station-btn:hover {
+  background: var(--brand-cerulean);
+  color: #ffffff;
 }
 
 .metric-grid {
@@ -1820,83 +1670,6 @@ body.inspector-open #layer-controls {
   border-color: var(--brand-cerulean);
 }
 
-/* Modal */
-.modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 80;
-  background: rgba(1, 27, 55, 0.32);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.modal-backdrop.hidden {
-  display: none;
-}
-
-.modal-card {
-  width: min(650px, 100%);
-  max-height: 85vh;
-  overflow-y: auto;
-  border-radius: 18px;
-  background: #ffffff;
-  border: 1px solid rgba(0, 116, 178, 0.2);
-  box-shadow: 0 24px 64px rgba(1, 27, 55, 0.2);
-}
-
-.modal-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--panel-border);
-  background: #f5f8fc;
-}
-
-.modal-head h2 {
-  font-size: 16px;
-  font-weight: 800;
-  color: var(--brand-marine);
-}
-
-.modal-content {
-  padding: 18px 20px 22px;
-  line-height: 1.6;
-  color: var(--text-secondary);
-}
-
-.modal-content h4 {
-  color: var(--brand-cerulean);
-  font-size: 13.5px;
-  font-weight: 700;
-  margin: 14px 0 5px;
-}
-
-.modal-content h4:first-child {
-  margin-top: 0;
-}
-
-.modal-content ul {
-  padding-left: 18px;
-  margin-top: 5px;
-}
-
-.modal-content li {
-  margin-bottom: 4px;
-}
-
-.modal-content code {
-  background: #eef4fa;
-  padding: 1px 6px;
-  border-radius: 5px;
-  font-size: 11.5px;
-  color: var(--brand-marine);
-  font-weight: 600;
-}
-
 /* Subtle light scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
@@ -1936,5 +1709,18 @@ body.inspector-open #layer-controls {
   .icon-btn {
     padding: 5px 9px;
     font-size: 11px;
+  }
+  #map-attribution-bar {
+    bottom: 98px;
+    font-size: 9.2px;
+    padding: 3px 8px;
+  }
+  #left-panel,
+  #inspector-panel {
+    bottom: 142px;
+    width: calc(100vw - 24px);
+  }
+  #globe-map .maplibregl-ctrl-bottom-right {
+    bottom: 142px;
   }
 }

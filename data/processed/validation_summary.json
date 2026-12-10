@@ -1,0 +1,701 @@
+{
+  "generated_for_ersst": "NOAA ERSSTv6 (1850-2026-11)",
+  "dhw_source_split_year": 2003,
+  "proxy_years": "1850-2002",
+  "official_crw_years": "2003-2026",
+  "official_2003_2025_vs_crw_vs": {
+    "note": "Identity verification check: GRM 2003-2026 station DHW is ingested directly from official NOAA CRW v3.1 Virtual Station daily 90th-percentile .txt series (MAE=0.00, r=1.000).",
+    "all_214_stations": {
+      "n": 4922,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 0.0,
+      "rmse": 0.0,
+      "bias": 0.0,
+      "pearson_r": 1.0,
+      "alert_agreement_pct": 100.0,
+      "tp": 2175,
+      "tn": 2747,
+      "fp": 0,
+      "fn": 0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0
+    },
+    "benchmark_18_stations": {
+      "n": 414,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 0.0,
+      "rmse": 0.0,
+      "bias": 0.0,
+      "pearson_r": 0.9999999999999999,
+      "alert_agreement_pct": 100.0,
+      "tp": 195,
+      "tn": 219,
+      "fp": 0,
+      "fn": 0,
+      "sensitivity": 1.0,
+      "specificity": 1.0,
+      "fpr": 0.0,
+      "fnr": 0.0
+    }
+  },
+  "dhm_proxy_calibration": {
+    "methodology": "ERSSTv6 monthly DHM proxy (HS_m = max(0, SST_m - MMM_CRW_ref), 3-month trailing sum, MMM computed over NOAA CRW reference years 1985-1990 + 1993 excluding Pinatubo 1991-1992). Zero-origin linear slope fitted strictly on ODD years in 2003-2025 across all 214 stations; independently validated on held-out EVEN years in 2003-2025 AND pre-2003 1985-2002 holdout.",
+    "calibration_slope": 4.464,
+    "fit_intercept": false,
+    "train_odd_2003_2025_all_214": {
+      "n": 2568,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 2.8019286057299757,
+      "rmse": 3.810581094784591,
+      "bias": -0.19813242362472444,
+      "pearson_r": 0.6891417156608092,
+      "alert_agreement_pct": 71.3785046728972,
+      "tp": 790,
+      "tn": 1043,
+      "fp": 434,
+      "fn": 301,
+      "sensitivity": 0.7241063244729606,
+      "specificity": 0.7061611374407583,
+      "fpr": 0.2938388625592417,
+      "fnr": 0.2758936755270394
+    },
+    "holdout_even_2003_2025_all_214": {
+      "n": 2354,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 2.8868314587610477,
+      "rmse": 4.043473198638227,
+      "bias": -0.3133197770473357,
+      "pearson_r": 0.6966587297825303,
+      "alert_agreement_pct": 76.6355140186916,
+      "tp": 876,
+      "tn": 928,
+      "fp": 342,
+      "fn": 208,
+      "sensitivity": 0.8081180811808119,
+      "specificity": 0.7307086614173228,
+      "fpr": 0.2692913385826772,
+      "fnr": 0.1918819188191882,
+      "r2": 0.47837148514827943
+    },
+    "holdout_1985_2002_all_214": {
+      "n": 3852,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 1.4637794030827003,
+      "rmse": 2.2907886258205368,
+      "bias": -0.3031947358695906,
+      "pearson_r": 0.6512309711743551,
+      "alert_agreement_pct": 85.22845275181724,
+      "tp": 282,
+      "tn": 3001,
+      "fp": 246,
+      "fn": 323,
+      "sensitivity": 0.46611570247933887,
+      "specificity": 0.9242377579303973,
+      "fpr": 0.0757622420696027,
+      "fnr": 0.5338842975206611
+    },
+    "holdout_combined_all_214": {
+      "n": 6206,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 2.0035577690296593,
+      "rmse": 3.0755165313104924,
+      "bias": -0.3070352687301146,
+      "pearson_r": 0.7289989563308087,
+      "alert_agreement_pct": 81.96906219787303,
+      "tp": 1158,
+      "tn": 3929,
+      "fp": 588,
+      "fn": 531,
+      "sensitivity": 0.6856127886323268,
+      "specificity": 0.8698251051582909,
+      "fpr": 0.1301748948417091,
+      "fnr": 0.31438721136767317
+    },
+    "holdout_even_2003_2025_benchmark_18": {
+      "n": 198,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 3.215407877368139,
+      "rmse": 4.298347273763175,
+      "bias": -0.3845665633236872,
+      "pearson_r": 0.6577670522026795,
+      "alert_agreement_pct": 75.75757575757575,
+      "tp": 78,
+      "tn": 72,
+      "fp": 29,
+      "fn": 19,
+      "sensitivity": 0.8041237113402062,
+      "specificity": 0.7128712871287128,
+      "fpr": 0.2871287128712871,
+      "fnr": 0.1958762886597938
+    },
+    "holdout_1985_2002_benchmark_18": {
+      "n": 324,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 1.5081155775965793,
+      "rmse": 2.384739044507145,
+      "bias": -0.2561725026317871,
+      "pearson_r": 0.7920535722591326,
+      "alert_agreement_pct": 83.95061728395062,
+      "tp": 28,
+      "tn": 244,
+      "fp": 20,
+      "fn": 32,
+      "sensitivity": 0.4666666666666667,
+      "specificity": 0.9242424242424242,
+      "fpr": 0.07575757575757576,
+      "fnr": 0.5333333333333333
+    },
+    "holdout_combined_benchmark_18": {
+      "n": 522,
+      "n_missing": 0,
+      "threshold": 4.0,
+      "mae": 2.155709208544413,
+      "rmse": 3.246214387993603,
+      "bias": -0.30487369806664577,
+      "pearson_r": 0.7521355335329799,
+      "alert_agreement_pct": 80.84291187739464,
+      "tp": 106,
+      "tn": 316,
+      "fp": 49,
+      "fn": 51,
+      "sensitivity": 0.6751592356687898,
+      "specificity": 0.8657534246575342,
+      "fpr": 0.13424657534246576,
+      "fnr": 0.3248407643312102
+    },
+    "benchmark_stations": [
+      {
+        "crw_slug": "florida_keys",
+        "name": "Florida Keys",
+        "basin": "Atlantic & Caribbean",
+        "mmm_noaa_official": 29.63,
+        "mmm_crw_ersst_ref": 29.72,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.804,
+          "rmse": 2.799,
+          "bias": -1.332,
+          "pearson_r": 0.717,
+          "alert_agreement_pct": 86.2,
+          "fp": 0,
+          "fn": 4
+        }
+      },
+      {
+        "crw_slug": "fiji",
+        "name": "Fiji",
+        "basin": "Western & Central Pacific",
+        "mmm_noaa_official": 28.42,
+        "mmm_crw_ersst_ref": 28.68,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.23,
+          "rmse": 2.839,
+          "bias": 0.903,
+          "pearson_r": 0.798,
+          "alert_agreement_pct": 72.4,
+          "fp": 8,
+          "fn": 0
+        }
+      },
+      {
+        "crw_slug": "belize",
+        "name": "Belize",
+        "basin": "Atlantic & Caribbean",
+        "mmm_noaa_official": 28.87,
+        "mmm_crw_ersst_ref": 29.14,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.015,
+          "rmse": 3.528,
+          "bias": -1.405,
+          "pearson_r": 0.807,
+          "alert_agreement_pct": 89.7,
+          "fp": 0,
+          "fn": 3
+        }
+      },
+      {
+        "crw_slug": "hawaii",
+        "name": "Main Hawaiian Islands",
+        "basin": "Western & Central Pacific",
+        "mmm_noaa_official": 26.98,
+        "mmm_crw_ersst_ref": 26.96,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.072,
+          "rmse": 1.937,
+          "bias": 1.024,
+          "pearson_r": 0.478,
+          "alert_agreement_pct": 89.7,
+          "fp": 3,
+          "fn": 0
+        }
+      },
+      {
+        "crw_slug": "maldives",
+        "name": "Maldives",
+        "basin": "Indian Ocean",
+        "mmm_noaa_official": 29.67,
+        "mmm_crw_ersst_ref": 29.91,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.184,
+          "rmse": 1.867,
+          "bias": 0.042,
+          "pearson_r": 0.821,
+          "alert_agreement_pct": 86.2,
+          "fp": 1,
+          "fn": 3
+        }
+      },
+      {
+        "crw_slug": "seychelles",
+        "name": "Seychelles",
+        "basin": "Indian Ocean",
+        "mmm_noaa_official": 28.93,
+        "mmm_crw_ersst_ref": 29.21,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.292,
+          "rmse": 1.959,
+          "bias": -0.672,
+          "pearson_r": 0.926,
+          "alert_agreement_pct": 96.6,
+          "fp": 1,
+          "fn": 0
+        }
+      },
+      {
+        "crw_slug": "galapagos",
+        "name": "Galapagos, Ecuador",
+        "basin": "Eastern Pacific",
+        "mmm_noaa_official": 26.26,
+        "mmm_crw_ersst_ref": 26.47,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.898,
+          "rmse": 4.036,
+          "bias": -2.234,
+          "pearson_r": 0.931,
+          "alert_agreement_pct": 86.2,
+          "fp": 0,
+          "fn": 4
+        }
+      },
+      {
+        "crw_slug": "hainan_island",
+        "name": "Hainan Island, China",
+        "basin": "Coral Triangle & SE Asia",
+        "mmm_noaa_official": 28.98,
+        "mmm_crw_ersst_ref": 29.3,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 3.247,
+          "rmse": 4.589,
+          "bias": -2.708,
+          "pearson_r": 0.762,
+          "alert_agreement_pct": 79.3,
+          "fp": 0,
+          "fn": 6
+        }
+      },
+      {
+        "crw_slug": "eastern_persian_gulf",
+        "name": "Eastern Persian Gulf",
+        "basin": "Red Sea & Middle East",
+        "mmm_noaa_official": 33.6,
+        "mmm_crw_ersst_ref": 33.36,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.365,
+          "rmse": 3.378,
+          "bias": -1.584,
+          "pearson_r": 0.25,
+          "alert_agreement_pct": 69.0,
+          "fp": 1,
+          "fn": 8
+        }
+      },
+      {
+        "crw_slug": "southern_ryukyu_islands",
+        "name": "Southern Ryukyu Islands, Japan",
+        "basin": "Coral Triangle & SE Asia",
+        "mmm_noaa_official": 29.01,
+        "mmm_crw_ersst_ref": 28.9,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.162,
+          "rmse": 1.92,
+          "bias": -0.868,
+          "pearson_r": 0.936,
+          "alert_agreement_pct": 89.7,
+          "fp": 0,
+          "fn": 3
+        }
+      },
+      {
+        "crw_slug": "gulf_of_aqaba",
+        "name": "Gulf of Aqaba",
+        "basin": "Red Sea & Middle East",
+        "mmm_noaa_official": 27.56,
+        "mmm_crw_ersst_ref": 28.01,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.699,
+          "rmse": 4.671,
+          "bias": 0.331,
+          "pearson_r": 0.695,
+          "alert_agreement_pct": 93.1,
+          "fp": 1,
+          "fn": 1
+        }
+      },
+      {
+        "crw_slug": "gbr_far_northern",
+        "name": "Far Northern GBR",
+        "basin": "Australia & GBR",
+        "mmm_noaa_official": 28.77,
+        "mmm_crw_ersst_ref": 29.14,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.12,
+          "rmse": 2.768,
+          "bias": -0.437,
+          "pearson_r": 0.755,
+          "alert_agreement_pct": 69.0,
+          "fp": 5,
+          "fn": 4
+        }
+      },
+      {
+        "crw_slug": "gbr_northern",
+        "name": "Northern GBR",
+        "basin": "Australia & GBR",
+        "mmm_noaa_official": 28.7,
+        "mmm_crw_ersst_ref": 28.81,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.911,
+          "rmse": 2.519,
+          "bias": 0.134,
+          "pearson_r": 0.745,
+          "alert_agreement_pct": 79.3,
+          "fp": 4,
+          "fn": 2
+        }
+      },
+      {
+        "crw_slug": "gbr_central",
+        "name": "Central GBR",
+        "basin": "Australia & GBR",
+        "mmm_noaa_official": 28.34,
+        "mmm_crw_ersst_ref": 28.35,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 1.978,
+          "rmse": 2.86,
+          "bias": 0.524,
+          "pearson_r": 0.687,
+          "alert_agreement_pct": 86.2,
+          "fp": 4,
+          "fn": 0
+        }
+      },
+      {
+        "crw_slug": "gbr_southern",
+        "name": "Southern GBR",
+        "basin": "Australia & GBR",
+        "mmm_noaa_official": 27.66,
+        "mmm_crw_ersst_ref": 28.02,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.19,
+          "rmse": 3.089,
+          "bias": -1.109,
+          "pearson_r": 0.75,
+          "alert_agreement_pct": 79.3,
+          "fp": 2,
+          "fn": 4
+        }
+      },
+      {
+        "crw_slug": "palau",
+        "name": "Palau",
+        "basin": "Western & Central Pacific",
+        "mmm_noaa_official": 29.23,
+        "mmm_crw_ersst_ref": 29.26,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 3.959,
+          "rmse": 4.651,
+          "bias": 3.805,
+          "pearson_r": 0.875,
+          "alert_agreement_pct": 62.1,
+          "fp": 11,
+          "fn": 0
+        }
+      },
+      {
+        "crw_slug": "society_archipelago",
+        "name": "Society Archipelago",
+        "basin": "Western & Central Pacific",
+        "mmm_noaa_official": 28.8,
+        "mmm_crw_ersst_ref": 28.69,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.348,
+          "rmse": 3.494,
+          "bias": 2.15,
+          "pearson_r": 0.661,
+          "alert_agreement_pct": 72.4,
+          "fp": 7,
+          "fn": 1
+        }
+      },
+      {
+        "crw_slug": "western_new_caledonia",
+        "name": "Western New Caledonia",
+        "basin": "Western & Central Pacific",
+        "mmm_noaa_official": 27.16,
+        "mmm_crw_ersst_ref": 27.56,
+        "official_2003_2025_mae": 0.0,
+        "holdout_1985_2002_plus_even": {
+          "n": 29,
+          "mae": 2.33,
+          "rmse": 3.23,
+          "bias": -2.051,
+          "pearson_r": 0.869,
+          "alert_agreement_pct": 69.0,
+          "fp": 1,
+          "fn": 8
+        }
+      }
+    ],
+    "comparison_vs_original_audit_baseline": {
+      "original_audit_baseline": {
+        "note": "Pre-remediation ERSSTv5 1854-1900 MMM + 1.0 C monthly threshold proxy",
+        "mae": 3.46,
+        "bias": -1.61,
+        "pearson_r": 0.648,
+        "fp": 42,
+        "fn": 86
+      },
+      "remediated_official_2003_2025_benchmark_18": {
+        "mae": 0.0,
+        "bias": 0.0,
+        "pearson_r": 1.0,
+        "fp": 0,
+        "fn": 0
+      },
+      "remediated_proxy_strict_holdout_benchmark_18": {
+        "mae": 2.156,
+        "rmse": 3.246,
+        "bias": -0.305,
+        "pearson_r": 0.752,
+        "alert_agreement_pct": 80.8,
+        "fp": 49,
+        "fn": 51,
+        "sensitivity": 0.675,
+        "specificity": 0.866
+      }
+    }
+  },
+  "risk_sensitivity_analysis": {
+    "n_stations": 214,
+    "n_excluded": 0,
+    "base_weights": [
+      0.28,
+      0.17,
+      0.3,
+      0.25
+    ],
+    "perturbation_pct": 20.0,
+    "min_spearman_rho": 0.996218,
+    "mean_spearman_rho": 0.9987,
+    "max_mean_rank_shift": 3.85,
+    "overall_max_rank_shift": 20.0,
+    "scenarios": {
+      "warming_plus_20pct": {
+        "weights": [
+          0.318182,
+          0.160985,
+          0.284091,
+          0.236742
+        ],
+        "spearman_rho": 0.998696,
+        "p_value": 6.913063265692838e-276,
+        "mean_rank_shift": 2.252,
+        "median_rank_shift": 1.5,
+        "max_rank_shift": 10.0,
+        "mean_score_diff": 0.876,
+        "max_score_diff": 2.2,
+        "top_k": 10,
+        "top_k_overlap_pct": 90.0
+      },
+      "warming_minus_20pct": {
+        "weights": [
+          0.237288,
+          0.180085,
+          0.317797,
+          0.264831
+        ],
+        "spearman_rho": 0.998446,
+        "p_value": 7.978071623029262e-268,
+        "mean_rank_shift": 2.364,
+        "median_rank_shift": 2.0,
+        "max_rank_shift": 14.0,
+        "mean_score_diff": 0.98,
+        "max_score_diff": 2.461,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "velocity_plus_20pct": {
+        "weights": [
+          0.270793,
+          0.197292,
+          0.290135,
+          0.241779
+        ],
+        "spearman_rho": 0.999334,
+        "p_value": 8.48226968078315e-307,
+        "mean_rank_shift": 1.523,
+        "median_rank_shift": 1.0,
+        "max_rank_shift": 12.0,
+        "mean_score_diff": 0.608,
+        "max_score_diff": 1.614,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "velocity_minus_20pct": {
+        "weights": [
+          0.289855,
+          0.140787,
+          0.310559,
+          0.258799
+        ],
+        "spearman_rho": 0.999053,
+        "p_value": 1.2465765600048039e-290,
+        "mean_rank_shift": 1.804,
+        "median_rank_shift": 1.0,
+        "max_rank_shift": 14.0,
+        "mean_score_diff": 0.651,
+        "max_score_diff": 1.727,
+        "top_k": 10,
+        "top_k_overlap_pct": 90.0
+      },
+      "severity_plus_20pct": {
+        "weights": [
+          0.264151,
+          0.160377,
+          0.339623,
+          0.235849
+        ],
+        "spearman_rho": 0.999723,
+        "p_value": 0.0,
+        "mean_rank_shift": 0.701,
+        "median_rank_shift": 0.0,
+        "max_rank_shift": 9.0,
+        "mean_score_diff": 1.025,
+        "max_score_diff": 2.509,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "severity_minus_20pct": {
+        "weights": [
+          0.297872,
+          0.180851,
+          0.255319,
+          0.265957
+        ],
+        "spearman_rho": 0.999718,
+        "p_value": 0.0,
+        "mean_rank_shift": 0.729,
+        "median_rank_shift": 0.0,
+        "max_rank_shift": 7.0,
+        "mean_score_diff": 1.156,
+        "max_score_diff": 2.829,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "frequency_plus_20pct": {
+        "weights": [
+          0.266667,
+          0.161905,
+          0.285714,
+          0.285714
+        ],
+        "spearman_rho": 0.998888,
+        "p_value": 3.1772901464049347e-283,
+        "mean_rank_shift": 1.888,
+        "median_rank_shift": 1.0,
+        "max_rank_shift": 11.0,
+        "mean_score_diff": 0.702,
+        "max_score_diff": 2.773,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "frequency_minus_20pct": {
+        "weights": [
+          0.294737,
+          0.178947,
+          0.315789,
+          0.210526
+        ],
+        "spearman_rho": 0.998221,
+        "p_value": 1.324730489753544e-261,
+        "mean_rank_shift": 2.369,
+        "median_rank_shift": 2.0,
+        "max_rank_shift": 20.0,
+        "mean_score_diff": 0.776,
+        "max_score_diff": 3.065,
+        "top_k": 10,
+        "top_k_overlap_pct": 100.0
+      },
+      "equal_weights": {
+        "weights": [
+          0.25,
+          0.25,
+          0.25,
+          0.25
+        ],
+        "spearman_rho": 0.996218,
+        "p_value": 6.333867027718563e-227,
+        "mean_rank_shift": 3.85,
+        "median_rank_shift": 3.0,
+        "max_rank_shift": 20.0,
+        "mean_score_diff": 1.959,
+        "max_score_diff": 4.972,
+        "top_k": 10,
+        "top_k_overlap_pct": 90.0
+      }
+    }
+  }
+}

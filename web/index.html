@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Global Reef Monitor (GRM) · Ocean &amp; Coral Reef Observatory (1854–2026)</title>
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at https://ibasemaps-api.arcgis.com; connect-src 'self' https://gibs.earthdata.nasa.gov https://tiles.maps.eox.at https://ibasemaps-api.arcgis.com; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self';" />
+  <title>Global Reef Monitor (GRM) · Ocean &amp; Coral Reef Observatory (1850–2026)</title>
   <link rel="icon" type="image/svg+xml" href="./logo-wave.svg" />
   <link rel="stylesheet" href="./vendor/maplibre-gl.css" />
   <link rel="stylesheet" href="./styles.css" />
@@ -15,11 +17,15 @@
   <div id="globe-container">
     <div id="globe-map"></div>
     <div id="country-labels-layer"></div>
+    <div id="globe-banners">
+      <div id="layer-availability-banner" class="globe-banner warn hidden" role="status" aria-live="polite"></div>
+      <div id="satellite-zoom-note" class="globe-banner info hidden" role="status" aria-live="polite">EOX Sentinel-2 Cloudless 2024 · 10 m native (z14) — zoomed view oversampled</div>
+    </div>
     <div id="loading-overlay">
       <div class="loader-card">
         <div class="spinner"></div>
-        <div class="loader-title">Loading 173 Years of Global Ocean &amp; Coral Reef Data</div>
-        <div class="loader-sub" id="loading-status">Initializing NOAA ERSSTv5 (1854–2026) &amp; 18,420 UNEP-WCMC coral reefs…</div>
+        <div class="loader-title" id="loading-title">Loading Global Ocean &amp; Coral Reef Data</div>
+        <div class="loader-sub" id="loading-status">Initializing NOAA ERSSTv6, NOAA CRW 5 km, ERA5 &amp; GCBD coral reef sites…</div>
       </div>
     </div>
   </div>
@@ -37,17 +43,17 @@
           <h1>Global Reef Monitor (GRM)</h1>
           <span class="beta-badge">BETA</span>
         </div>
-        <p class="subtitle">Ocean Temperature &amp; Coral Reef Observatory · 1854–2026 (18,420 Reefs · ERA5 · NOAA 5 km)</p>
+        <p class="subtitle" id="brand-subtitle">Ocean Temperature &amp; Coral Reef Observatory · 1850–2026 (ERA5 · NOAA ERSSTv6 &amp; CRW 5 km)</p>
       </div>
     </div>
 
     <div class="kpi-strip">
       <div class="kpi-pill kpi-year">
-        <span class="kpi-label">Active Year</span>
+        <span class="kpi-label" id="kpi-year-label">Active Year</span>
         <span class="kpi-value" id="kpi-year">2024</span>
       </div>
       <div class="kpi-pill">
-        <span class="kpi-label">Global Ocean ΔT</span>
+        <span class="kpi-label" id="kpi-global-anom-label">Global Ocean ΔT</span>
         <span class="kpi-value" id="kpi-global-anom">—</span>
       </div>
       <div class="kpi-pill">
@@ -55,17 +61,17 @@
         <span class="kpi-value" id="kpi-reef-sst">—</span>
       </div>
       <div class="kpi-pill">
-        <span class="kpi-label">Coral Reef ΔT</span>
+        <span class="kpi-label" id="kpi-reef-anom-label">Coral Reef ΔT</span>
         <span class="kpi-value" id="kpi-reef-anom">—</span>
       </div>
       <div class="kpi-pill kpi-alert">
-        <span class="kpi-label">Reef Area Bleaching (Alert 1+)</span>
+        <span class="kpi-label" id="kpi-bleach-label">Reef Zone Bleaching (Alert 1+)</span>
         <span class="kpi-value" id="kpi-bleach-pct">—</span>
       </div>
     </div>
 
     <div class="top-actions">
-      <button id="btn-live-mode" class="icon-btn live-pill" title="Switch between 1854–2026 Historical and Live Satellite Data">
+      <button id="btn-live-mode" class="icon-btn live-pill" title="Switch between Historical and Live Satellite Data">
         <span class="live-dot"></span>Live Satellite
       </button>
       <button id="btn-daynight" class="icon-btn" title="Toggle Real-Time Day / Night Terminator">Day / Night</button>
@@ -81,10 +87,10 @@
     <div class="control-group">
       <div class="ctrl-head-row">
         <span class="ctrl-label">Data Feed</span>
-        <button id="btn-refresh-live" class="mini-refresh-btn hidden" title="Fetch latest NOAA 5 km satellite & Open-Meteo data">↻ Refresh</button>
+        <button id="btn-refresh-live" class="mini-refresh-btn hidden" title="Reload latest daily snapshot">↻ Refresh</button>
       </div>
       <div class="segmented two-col" id="feed-mode-seg">
-        <button data-feed="historical" class="active">Historical (1854–2026)</button>
+        <button data-feed="historical" id="feed-hist-btn" class="active">Historical (1850–2026)</button>
         <button data-feed="realtime">Live Satellite</button>
       </div>
       <div id="live-badge-info" class="live-meta-note hidden"></div>
@@ -115,7 +121,7 @@
     </div>
 
     <div class="control-group">
-      <span class="ctrl-label">Coral Reefs (18,420)</span>
+      <span class="ctrl-label" id="reef-count-label">Coral Reef Sites</span>
       <div class="segmented" id="reef-mode-seg">
         <button data-mode="risk" class="active">Risk Index</button>
         <button data-mode="live">Bleaching</button>
@@ -138,7 +144,7 @@
       </label>
       <label class="toggle-check">
         <input type="checkbox" id="chk-coralwatch" checked />
-        <span>Diver Surveys</span>
+        <span>Field Surveys</span>
       </label>
       <label class="toggle-check">
         <input type="checkbox" id="chk-daynight" />
@@ -163,7 +169,7 @@
   <aside id="left-panel">
     <div class="panel-tabs four-tabs">
       <button class="tab-btn active" data-tab="overview">Trends</button>
-      <button class="tab-btn" data-tab="reefs">Reefs (214)</button>
+      <button class="tab-btn" data-tab="reefs" id="station-tab-btn">Reefs (214)</button>
       <button class="tab-btn" data-tab="nations">Nations</button>
       <button class="tab-btn" data-tab="basins">Basins</button>
     </div>
@@ -178,7 +184,7 @@
             <button data-mode="ano">ΔT</button>
           </div>
         </div>
-        <div class="cp-meta-line" id="cp-latest-note">60°S–60°N Global Ocean · 1979–2026 daily</div>
+        <div class="cp-meta-line" id="cp-latest-note">60°S–60°N Global Ocean · Daily ERA5</div>
         <div class="chart-box">
           <canvas id="chart-climate-pulse"></canvas>
         </div>
@@ -196,7 +202,7 @@
 
       <div class="section-card">
         <div class="section-head">
-          <h3>Global Reef Area at Bleaching Stress (%)</h3>
+          <h3>Global Reef Zone at Bleaching Stress (%)</h3>
           <span class="hint">DHW ≥ 4 (Alert 1) · ≥ 8 (Alert 2+)</span>
         </div>
         <div class="chart-box">
@@ -206,8 +212,8 @@
 
       <div class="section-card">
         <div class="section-head">
-          <h3>Current Coral Risk Distribution (by Area)</h3>
-          <span class="hint" id="total-reef-area-label">150,252 km²</span>
+          <h3>Custom Coral Risk Distribution (Heuristic)</h3>
+          <span class="hint" id="total-reef-area-label">—</span>
         </div>
         <div id="tier-bar" class="tier-stacked-bar"></div>
         <div id="tier-legend" class="tier-legend-grid"></div>
@@ -234,7 +240,7 @@
             <option value="risk_score">Sort: Risk Score</option>
             <option value="delta_t_recent">Sort: Warming ΔT</option>
             <option value="max_dhw_recent">Sort: Peak DHW</option>
-            <option value="nearby_reef_area_km2">Sort: Reef Area</option>
+            <option value="reef_zone_area_km2">Sort: Reef Zone Area</option>
           </select>
         </div>
       </div>
@@ -271,15 +277,17 @@
 
     <div class="inspector-body">
       <div class="risk-hero">
-        <div class="risk-score-dial" id="insp-risk-dial">
+        <div class="risk-score-dial" id="insp-risk-dial" title="Custom heuristic thermal-stress score (0–100). Not a probability of bleaching or mortality.">
           <span class="dial-num" id="insp-risk-score">—</span>
-          <span class="dial-sub">10y Risk</span>
+          <span class="dial-sub">Score / 100</span>
         </div>
         <div class="risk-hero-meta">
+          <div class="heuristic-title" title="Not a probability of bleaching or mortality">Custom Score (0–100 · Heuristic)</div>
           <div class="hero-badges">
             <span class="tier-badge" id="insp-risk-tier">—</span>
             <span class="status-pill-badge" id="insp-active-bleach">—</span>
           </div>
+          <div class="heuristic-sub">Not a probability of bleaching or mortality</div>
           <div class="rank-line" id="insp-rank">—</div>
           <div class="area-line" id="insp-area">—</div>
         </div>
@@ -296,6 +304,7 @@
           <div class="lm-item"><span>Solar Now</span><strong id="insp-rt-wm2">—</strong></div>
           <div class="lm-item"><span>UV / Clouds</span><strong id="insp-rt-uv">—</strong></div>
         </div>
+        <div class="live-credit">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo.com</a> · Copernicus Marine · NOAA CRW 5 km</div>
       </div>
 
       <!-- Government Coral Reef Protection Card for this Reef's Country -->
@@ -309,22 +318,23 @@
         <div class="gov-links" id="insp-gov-links"></div>
       </div>
 
-      <!-- Nearby Real Diver Bleaching Surveys (CoralWatch) -->
+      <!-- Nearby Field Bleaching Surveys (GCBD CC0) -->
       <div class="section-card cw-card hidden" id="insp-cw-card">
         <div class="section-head">
-          <h3>CoralWatch Diver Field Surveys</h3>
-          <span class="hint">1 = Bleached · 6 = Healthy</span>
+          <h3>Field Bleaching Surveys (GCBD)</h3>
+          <span class="hint">% Bleached · CC0</span>
         </div>
         <div id="insp-cw-body" class="cw-body"></div>
+        <div class="cw-ext-note">Live citizen-science diver data hosted externally at <a href="https://coralwatch.org/" target="_blank" rel="noopener noreferrer">CoralWatch.org ↗</a></div>
       </div>
 
       <div class="metric-grid">
         <div class="metric-box">
-          <span class="m-label">1854–1900 Avg SST</span>
+          <span class="m-label" id="insp-base-label">1850–1900 Avg SST</span>
           <span class="m-val" id="insp-base-sst">—</span>
         </div>
         <div class="metric-box">
-          <span class="m-label">2017–2026 Avg SST</span>
+          <span class="m-label" id="insp-recent-label">2017–2026 Avg SST</span>
           <span class="m-val" id="insp-recent-sst">—</span>
         </div>
         <div class="metric-box">
@@ -336,7 +346,7 @@
           <span class="m-val" id="insp-trend">—</span>
         </div>
         <div class="metric-box">
-          <span class="m-label">Pre-Ind MMM / Bleach</span>
+          <span class="m-label" id="insp-mmm-label">NOAA MMM / Bleach</span>
           <span class="m-val" id="insp-mmm">—</span>
         </div>
         <div class="metric-box">
@@ -348,21 +358,23 @@
           <span class="m-val" id="insp-solar-mean">—</span>
         </div>
         <div class="metric-box">
-          <span class="m-label">Solar Accum. (1948–26)</span>
+          <span class="m-label" id="insp-solar-cumul-label">Solar Accum. (1940–26)</span>
           <span class="m-val" id="insp-solar-cumul">—</span>
         </div>
       </div>
 
       <div class="section-card">
         <div class="section-head">
-          <h3>4-Factor Risk Breakdown</h3>
+          <h3>4-Factor Custom Score Breakdown</h3>
+          <span class="hint">Heuristic (0–100)</span>
         </div>
         <div class="subscore-bars" id="insp-subscores"></div>
       </div>
 
       <div class="section-card">
         <div class="section-head">
-          <h3>173-Year Temperature Anomaly &amp; Bleaching (DHW)</h3>
+          <h3 id="insp-history-title">Temperature Anomaly &amp; Bleaching (DHW)</h3>
+          <span class="hint" id="insp-history-hint">Proxy ≤2002 · CRW 5km 2003+</span>
         </div>
         <div class="chart-box tall">
           <canvas id="chart-station-history"></canvas>
@@ -371,11 +383,16 @@
     </div>
   </aside>
 
+  <!-- Always-Visible Attribution Bar above Timeline -->
+  <div id="map-attribution-bar" role="contentinfo" aria-label="Data and imagery attribution">
+    <span id="attrib-imagery">Imagery: NASA GIBS (ESDIS)</span> · Ocean/Stress: NOAA ERSSTv6 &amp; CRW 5 km · Reanalysis: Copernicus C3S ERA5 · Weather: Open-Meteo.com · Reefs: GCBD (CC0) · Borders: Natural Earth · <a href="./THIRD_PARTY_NOTICES.md" target="_blank" rel="noopener noreferrer">Notices</a>
+  </div>
+
   <!-- Bottom Timeline Player & Color Legends -->
   <footer id="timeline-bar">
     <div class="legend-row">
       <div class="legend-block">
-        <span class="legend-title" id="ocean-legend-title">Ocean SST Anomaly (°C vs 1854–1900)</span>
+        <span class="legend-title" id="ocean-legend-title">Ocean SST Anomaly (°C vs 1850–1900)</span>
         <div class="colorbar-wrap">
           <div class="colorbar" id="ocean-colorbar"></div>
           <div class="colorbar-ticks">
@@ -395,12 +412,13 @@
       <button id="btn-play" class="play-btn" title="Play / Pause Timeline">▶ Play</button>
       <button id="btn-speed" class="speed-btn" title="Playback Speed">2× yr/s</button>
       <span class="year-readout" id="slider-year-label">2024</span>
-      <input type="range" id="year-slider" min="1854" max="2026" value="2024" step="1" />
+      <input type="range" id="year-slider" min="1850" max="2026" value="2024" step="1" />
       <div class="era-chips">
         <button data-year="1880">1880</button>
         <button data-year="1940">1940</button>
         <button data-year="1983">1983</button>
         <button data-year="1998">1998</button>
+        <button data-year="2003">2003</button>
         <button data-year="2010">2010</button>
         <button data-year="2016">2016</button>
         <button data-year="2024" class="active">2024</button>
@@ -409,65 +427,7 @@
     </div>
   </footer>
 
-  <!-- Methodology & Data Sources Modal -->
-  <div id="method-modal" class="modal-backdrop hidden">
-    <div class="modal-card">
-      <div class="modal-head">
-        <h2>Scientific Methodology &amp; Open Data Sources</h2>
-        <button id="btn-close-modal" class="close-btn">×</button>
-      </div>
-      <div class="modal-content">
-        <h4>1. Historical Global Sea Surface Temperature (1854–2026)</h4>
-        <p>
-          <strong>NOAA ERSSTv5</strong> (Extended Reconstructed Sea Surface Temperature v5, 2°×2° monthly global grid,
-          2,075 months from Jan 1854 through Nov 2026). Monthly anomalies are computed relative to the
-          <strong>1854–1900 pre-industrial monthly climatology</strong> and then averaged annually so partial-year 2026
-          has zero seasonal bias.
-        </p>
-
-        <h4>2. Global Coral Reef Distribution</h4>
-        <p>
-          <strong>UNEP-WCMC Global Distribution of Coral Reefs v4.1 (2021)</strong> fetched live via the official ArcGIS
-          FeatureServer API: <strong>18,420 mapped warm-water coral reef locations</strong> spanning
-          <strong>150,252 km²</strong> (9 inland dateline multipart-centroid artifacts removed). Global coral reef
-          averages and bleaching percentages are <strong>area-weighted</strong> by each reef's mapped km².
-          Named drilldown regions come from the <strong>214 NOAA Coral Reef Watch 5-km Regional Virtual Stations</strong>.
-        </p>
-
-        <h4>3. Coral Thermal Bleaching Model (DHM → DHW<sub>eq</sub>)</h4>
-        <p>
-          Following the NOAA Coral Reef Watch &amp; Donner et al. (2005) / Logan et al. (2014) methodology:
-          for each reef's matched ocean grid cell, we compute its pre-industrial <strong>Maximum Monthly Mean (MMM)</strong>
-          — the climatological temperature of the warmest summer month in 1854–1900.
-          Monthly <strong>HotSpot</strong> thermal stress is accumulated only when SST exceeds the coral bleaching threshold
-          (<code>SST ≥ MMM + 1.0°C</code>), summed over a 3-month rolling window into Degree Heating Months (DHM), and
-          converted to equivalent <strong>Degree Heating Weeks (DHW<sub>eq</sub> = DHM × 4.345)</strong>:
-        </p>
-        <ul>
-          <li><strong>DHW &lt; 1:</strong> No significant bleaching stress</li>
-          <li><strong>1 ≤ DHW &lt; 4:</strong> Bleaching Watch / Thermal Stress</li>
-          <li><strong>4 ≤ DHW &lt; 8:</strong> <strong>Alert Level 1</strong> — Likely Coral Bleaching</li>
-          <li><strong>DHW ≥ 8:</strong> <strong>Alert Level 2+</strong> — Severe Bleaching &amp; Mortality</li>
-        </ul>
-
-        <h4>4. Composite Coral Thermal Risk Index (0–100)</h4>
-        <p>Combines four weighted physical risk dimensions (2017–2026 vs 1854–1900):</p>
-        <ul>
-          <li><strong>28% Long-Term Warming Burden:</strong> 10-year mean ΔT relative to 1854–1900 (scaled to 1.35°C)</li>
-          <li><strong>17% Modern Warming Velocity:</strong> Linear warming trend since 1981 (°C/decade, scaled to 0.30°C/dec)</li>
-          <li><strong>30% Acute Bleaching Severity:</strong> Blend of peak &amp; mean annual DHW<sub>eq</sub> over the last 10 years</li>
-          <li><strong>25% Chronic Stress Frequency:</strong> % of years in the last 15 years crossing Alert Level 1 (DHW ≥ 4), reflecting loss of inter-bleaching recovery windows</li>
-        </ul>
-        <h4>5. Real-Time Daily Satellite SST, Solar Irradiance (W/m²), UV &amp; Day/Night</h4>
-        <ul>
-          <li><strong>Live Satellite SST &amp; Bleaching:</strong> Direct daily 5 km <strong>NOAA Coral Reef Watch (CoralTemp v3.1)</strong> global grids (downsampled to crisp 0.5° for the globe and sampled at native 5 km resolution for all 18,420 coral reefs and 214 stations).</li>
-          <li><strong>Historical &amp; Accumulated Solar Irradiance (1948–2026):</strong> <strong>NOAA NCEP/NCAR Reanalysis</strong> monthly downward shortwave radiation flux at the surface (<code>dswrf</code>, W/m²), integrated into 79-year cumulative solar energy (MWh/m²).</li>
-          <li><strong>Real-Time Solar (W/m²), UV Index &amp; Day/Night Terminator:</strong> Exact astronomical subsolar position for the current UTC timestamp (or custom UTC hour) modulated by live global cloud cover &amp; current-hour irradiance/UV from <strong>Open-Meteo</strong>.</li>
-        </ul>
-      </div>
-    </div>
-  </div>
-
+  <script src="./config.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

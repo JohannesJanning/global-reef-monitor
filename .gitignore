@@ -5,6 +5,8 @@ build/
 dist/
 wheels/
 *.egg-info
+.pytest_cache/
+.pytest_tmp/
 
 # Virtual environments
 .venv/
@@ -17,3 +19,4 @@ data/raw/
 *.part
 .cdsapirc
 _site/
+web/config.js

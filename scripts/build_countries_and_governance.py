@@ -1,337 +1,78 @@
-"""Build country labels, coral-reef nation risk statistics, and official government coral protection links.
+"""Build country labels, coral-reef nation risk statistics, and verified official government
+coral protection links.
 
 Reads:
   - web/vendor/ne_50m_admin_0_countries.geojson
+  - data/raw/gcbd/gcbd.db                     (authoritative GCBD Country_Name per site)
   - data/processed/meta.json
-  - data/processed/reefs_points.bin
+  - data/processed/stations.json              (official NOAA CRW polygon reef_zone_area_km2)
+  - data/processed/reefs_points.bin           (24-byte struct <fffHBBBBBBBBH; updated in-place at offset 22)
   - data/processed/reef_cell_anom.bin
 
 Outputs:
-  - data/processed/countries_governance.json   (all country labels + coral-reef nation stats & gov links)
-  - data/processed/reef_country_idx.bin        (Uint16 per reef -> index into countries list, 65535 = offshore/unassigned)
+  - data/processed/countries_governance.json  (all country labels + coral-reef nation stats,
+                                               reconciled unassigned_sites, & verified gov links)
+  - Updates country_idx (uint16 at byte offset 22) directly inside data/processed/reefs_points.bin
 """
 
 from __future__ import annotations
 
 import json
 import math
-import struct
 from pathlib import Path
+import sqlite3
+import struct
+import sys
 
 import numpy as np
 from scipy.spatial import cKDTree
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+from scripts.geo_utils import (
+    GOV_CORAL_AGENCIES,
+    GOV_LINKS_VERIFIED_DATE,
+    chord_to_gc_km,
+    latlon_to_xyz,
+    normalize_lon,
+)
+
+RAW_DIR = PROJECT_ROOT / "data" / "raw"
 PROC_DIR = PROJECT_ROOT / "data" / "processed"
 VENDOR_DIR = PROJECT_ROOT / "web" / "vendor"
 
-# Authoritative official government & national coral reef protection agencies / policies
-GOV_CORAL_AGENCIES: dict[str, dict] = {
-    "Australia": {
-        "agency": "Great Barrier Reef Marine Park Authority (Reef Authority)",
-        "program": "Reef 2050 Long-Term Sustainability Plan",
-        "url": "https://www2.gbrmpa.gov.au/",
-        "policy_url": "https://www.dcceew.gov.au/parks-heritage/great-barrier-reef/reef-2050",
-    },
-    "Indonesia": {
-        "agency": "Ministry of Marine Affairs and Fisheries (KKP)",
-        "program": "Coral Triangle Initiative (CTI-CFF) & National MPA Network",
-        "url": "https://kkp.go.id/",
-        "policy_url": "https://coraltriangleinitiative.org/country/indonesia",
-    },
-    "Philippines": {
-        "agency": "DENR Biodiversity Management Bureau (BMB) & BFAR",
-        "program": "National Coral Reef Conservation & CTI-CFF Philippines",
-        "url": "https://bmb.gov.ph/",
-        "policy_url": "https://coraltriangleinitiative.org/country/philippines",
-    },
-    "United States of America": {
-        "agency": "NOAA Coral Reef Conservation Program (CRCP)",
-        "program": "U.S. Coral Reef Task Force & Mission: Iconic Reefs",
-        "url": "https://coralreef.noaa.gov/",
-        "policy_url": "https://www.coralreef.gov/",
-    },
-    "Papua New Guinea": {
-        "agency": "Conservation and Environment Protection Authority (CEPA)",
-        "program": "Coral Triangle Initiative PNG National Plan of Action",
-        "url": "https://www.pngcepa.com/",
-        "policy_url": "https://coraltriangleinitiative.org/country/papua-new-guinea",
-    },
-    "Fiji": {
-        "agency": "Ministry of Fisheries & Ministry of Environment, Fiji",
-        "program": "Fiji Locally Managed Marine Areas (FLMMA) & 30% MPA Target",
-        "url": "https://www.fisheries.gov.fj/",
-        "policy_url": "https://icriforum.org/members/fiji/",
-    },
-    "Maldives": {
-        "agency": "Maldives Marine Research Institute (MMRI) & EPA",
-        "program": "National Coral Reef Monitoring & Protected Areas Network",
-        "url": "https://www.mmri.gov.mv/",
-        "policy_url": "https://www.epa.gov.mv/",
-    },
-    "Saudi Arabia": {
-        "agency": "SHAMS — General Organization for Conservation of Coral Reefs & Turtles in the Red Sea",
-        "program": "Saudi Green Initiative & Red Sea Coral Conservation Strategy",
-        "url": "https://shams.gov.sa/",
-        "policy_url": "https://www.mewa.gov.sa/en/",
-    },
-    "Egypt": {
-        "agency": "Egyptian Environmental Affairs Agency (EEAA)",
-        "program": "Red Sea Marine Parks & Ras Mohammed National Park",
-        "url": "https://www.eeaa.gov.eg/",
-        "policy_url": "https://icriforum.org/members/egypt/",
-    },
-    "France": {
-        "agency": "IFRECOR (French Initiative for Coral Reefs) & OFB",
-        "program": "National Action Plan for Overseas Coral Reefs (New Caledonia, French Polynesia, Réunion, Antilles)",
-        "url": "https://ifrecor.fr/",
-        "policy_url": "https://www.ofb.gouv.fr/",
-    },
-    "New Caledonia": {
-        "agency": "Natural Park of the Coral Sea & IFRECOR New Caledonia",
-        "program": "UNESCO Lagoons of New Caledonia Management Plan",
-        "url": "https://parc-corail.gouv.nc/",
-        "policy_url": "https://ifrecor.fr/",
-    },
-    "French Polynesia": {
-        "agency": "Direction de l'Environnement (DIREN) & IFRECOR Polynesia",
-        "program": "Tainui Atea Managed Marine Area & Reef Monitoring",
-        "url": "https://www.service-public.pf/diren/",
-        "policy_url": "https://ifrecor.fr/",
-    },
-    "Mexico": {
-        "agency": "CONANP (National Commission of Natural Protected Areas)",
-        "program": "Mesoamerican Barrier Reef System (MAR) & Reef National Parks",
-        "url": "https://www.gob.mx/conanp",
-        "policy_url": "https://icriforum.org/members/mexico/",
-    },
-    "Belize": {
-        "agency": "Belize Fisheries Department & Coastal Zone Management Authority",
-        "program": "Belize Barrier Reef Reserve System (UNESCO) Conservation",
-        "url": "https://fisheries.gov.bz/",
-        "policy_url": "https://www.coastalzonebelize.org/",
-    },
-    "Bahamas": {
-        "agency": "Department of Marine Resources & Bahamas National Trust",
-        "program": "Bahamas Protected Marine Parks Network",
-        "url": "https://bnt.bs/",
-        "policy_url": "https://www.bahamas.gov.bs/",
-    },
-    "Cuba": {
-        "agency": "National Center of Protected Areas (CNAP) — CITMA",
-        "program": "Jardines de la Reina & National Coral Reef Conservation",
-        "url": "https://www.snap.cu/",
-        "policy_url": "https://icriforum.org/members/cuba/",
-    },
-    "Japan": {
-        "agency": "Ministry of the Environment — International Coral Reef Research & Monitoring Center",
-        "program": "Coral Reef Ecosystem Conservation Action Plan (Okinawa / Sekisei Lagoon)",
-        "url": "https://www.env.go.jp/en/nature/coral/",
-        "policy_url": "https://www.icriforum.org/members/japan/",
-    },
-    "Malaysia": {
-        "agency": "Department of Fisheries Malaysia (Marine Park & Resource Management)",
-        "program": "Coral Triangle Initiative Malaysia & Marine Parks Network",
-        "url": "https://www.dof.gov.my/",
-        "policy_url": "https://coraltriangleinitiative.org/country/malaysia",
-    },
-    "Thailand": {
-        "agency": "Department of Marine and Coastal Resources (DMCR)",
-        "program": "Andaman & Gulf of Thailand Coral Reef Restoration & Bleaching Response",
-        "url": "https://www.dmcr.go.th/",
-        "policy_url": "https://icriforum.org/members/thailand/",
-    },
-    "India": {
-        "agency": "National Centre for Sustainable Coastal Management (NCSCM / MoEFCC)",
-        "program": "Gulf of Mannar, Lakshadweep, Andaman & Kutch Coral Conservation",
-        "url": "https://ncscm.res.in/",
-        "policy_url": "https://moef.gov.in/",
-    },
-    "Seychelles": {
-        "agency": "Seychelles Parks and Gardens Authority (SPGA) & SeyCCAT",
-        "program": "Seychelles Marine Spatial Plan (30% Ocean Protection)",
-        "url": "https://www.spga.gov.sc/",
-        "policy_url": "https://seyccat.org/",
-    },
-    "Tanzania": {
-        "agency": "Marine Parks and Reserves Unit (MPRU) & Zanzibar Dept. of Marine Conservation",
-        "program": "Mafia Island, Mnazi Bay & Pemba Coral Reef Protection",
-        "url": "https://www.marineparks.go.tz/",
-        "policy_url": "https://icriforum.org/members/tanzania/",
-    },
-    "Kenya": {
-        "agency": "Kenya Wildlife Service (KWS) & KMFRI",
-        "program": "Watamu, Malindi, Kisite-Mpunguti Marine National Parks",
-        "url": "https://www.kws.go.ke/",
-        "policy_url": "https://www.kmfri.go.ke/",
-    },
-    "Madagascar": {
-        "agency": "Ministry of Environment & Sustainable Development (MEDD)",
-        "program": "Western Indian Ocean Coral Reef Conservation & LMMAs",
-        "url": "https://www.environnement.mg/",
-        "policy_url": "https://icriforum.org/members/madagascar/",
-    },
-    "Mozambique": {
-        "agency": "National Administration of Conservation Areas (ANAC)",
-        "program": "Bazaruto & Quirimbas Marine National Parks",
-        "url": "https://www.anac.gov.mz/",
-        "policy_url": "https://gcrmn.net/",
-    },
-    "Mauritius": {
-        "agency": "Mauritius Oceanography Institute (MOI) & Ministry of Blue Economy",
-        "program": "Coral Farming & Lagoon Marine Protected Areas",
-        "url": "https://moi.govmu.org/",
-        "policy_url": "https://blueconomy.govmu.org/",
-    },
-    "Palau": {
-        "agency": "Palau International Coral Reef Center (PICRC) & MNRET",
-        "program": "Palau National Marine Sanctuary (80% EEZ No-Take)",
-        "url": "https://picrc.org/",
-        "policy_url": "https://www.palaugov.pw/",
-    },
-    "Solomon Islands": {
-        "agency": "Ministry of Environment, Climate Change, Disaster Management & Meteorology",
-        "program": "Coral Triangle Initiative Solomon Islands National Plan",
-        "url": "https://www.mecdm.gov.sb/",
-        "policy_url": "https://coraltriangleinitiative.org/country/solomon-islands",
-    },
-    "Vanuatu": {
-        "agency": "Department of Environmental Protection & Conservation (DEPC)",
-        "program": "Vanuatu National Ocean Policy & Community Marine Reserves",
-        "url": "https://environment.gov.vu/",
-        "policy_url": "https://icriforum.org/members/vanuatu/",
-    },
-    "Micronesia": {
-        "agency": "FSM Department of Resources & Development",
-        "program": "Micronesia Challenge 2030 (50% Marine Conservation)",
-        "url": "https://rd.gov.fm/",
-        "policy_url": "https://www.micronesiachallenge.org/",
-    },
-    "Marshall Islands": {
-        "agency": "Marshall Islands Marine Resources Authority (MIMRA)",
-        "program": "Reimaanlok National Conservation Area Plan",
-        "url": "https://www.rmimimra.com/",
-        "policy_url": "https://www.micronesiachallenge.org/",
-    },
-    "Kiribati": {
-        "agency": "Ministry of Environment, Lands & Agricultural Development (MELAD)",
-        "program": "Phoenix Islands Protected Area (PIPA) & Marine Conservation",
-        "url": "https://www.melad.gov.ki/",
-        "policy_url": "https://www.phoenixislands.org/",
-    },
-    "Tonga": {
-        "agency": "Department of Environment (MEIDECC) & Ministry of Fisheries",
-        "program": "Tonga Special Management Areas (SMAs) & Marine Spatial Plan",
-        "url": "https://www.tongafish.gov.to/",
-        "policy_url": "https://icriforum.org/",
-    },
-    "Brazil": {
-        "agency": "ICMBio — Chico Mendes Institute for Biodiversity Conservation",
-        "program": "National Action Plan for Coral Environments (PAN Corais) & Abrolhos Park",
-        "url": "https://www.gov.br/icmbio/",
-        "policy_url": "https://icriforum.org/members/brazil/",
-    },
-    "Colombia": {
-        "agency": "Parques Nacionales Naturales de Colombia & INVEMAR",
-        "program": "Seaflower Biosphere Reserve & One Million Corals Program",
-        "url": "https://www.parquesnacionales.gov.co/",
-        "policy_url": "https://www.invemar.org.co/",
-    },
-    "Jamaica": {
-        "agency": "National Environment and Planning Agency (NEPA)",
-        "program": "Jamaica Coral Reef Monitoring & Fish Sanctuaries",
-        "url": "https://www.nepa.gov.jm/",
-        "policy_url": "https://icriforum.org/members/jamaica/",
-    },
-    "Dominican Rep.": {
-        "agency": "Ministerio de Medio Ambiente y Recursos Naturales",
-        "program": "National Coral Reef Conservation & Marine Sanctuaries",
-        "url": "https://ambiente.gob.do/",
-        "policy_url": "https://icriforum.org/",
-    },
-    "United Arab Emirates": {
-        "agency": "Environment Agency – Abu Dhabi (EAD) & MOCCAE",
-        "program": "Abu Dhabi Coral Restoration & Arabian Gulf Reef Protection",
-        "url": "https://www.ead.gov.ae/",
-        "policy_url": "https://www.moccae.gov.ae/",
-    },
-    "Oman": {
-        "agency": "Environment Authority of Oman",
-        "program": "Daymaniyat Islands Nature Reserve & Coral Monitoring",
-        "url": "https://ea.gov.om/",
-        "policy_url": "https://icriforum.org/",
-    },
-    "Taiwan": {
-        "agency": "Ocean Conservation Administration (OCA)",
-        "program": "Taiwan Coral Reef Ecosystem Conservation & Kenting Monitoring",
-        "url": "https://www.oca.gov.tw/en/",
-        "policy_url": "https://www.gcrmn.net/",
-    },
-    "Vietnam": {
-        "agency": "Vietnam Administration of Seas and Islands (VASI / MONRE)",
-        "program": "National Marine Protected Areas & Nha Trang / Con Dao Reefs",
-        "url": "https://vasi.gov.vn/",
-        "policy_url": "https://icriforum.org/",
-    },
-    "Sri Lanka": {
-        "agency": "Department of Wildlife Conservation & NARA",
-        "program": "Pigeon Island, Hikkaduwa & Bar Reef Marine Sanctuaries",
-        "url": "https://www.dwc.gov.lk/",
-        "policy_url": "https://www.nara.ac.lk/",
-    },
-    "Panama": {
-        "agency": "Ministerio de Ambiente de Panamá (MiAMBIENTE)",
-        "program": "Coiba National Park & 30x30 Marine Corridor Protection",
-        "url": "https://www.miambiente.gob.pa/",
-        "policy_url": "https://icriforum.org/members/panama/",
-    },
-    "Costa Rica": {
-        "agency": "SINAC — National System of Conservation Areas (MINAE)",
-        "program": "Cocos Island & Pacific/Caribbean Reef Conservation",
-        "url": "https://www.sinac.go.cr/",
-        "policy_url": "https://icriforum.org/members/costa-rica/",
-    },
-    "Ecuador": {
-        "agency": "Dirección del Parque Nacional Galápagos (MAATE)",
-        "program": "Galápagos Marine Reserve & Hermandad Marine Reserve",
-        "url": "https://www.galapagos.gob.ec/",
-        "policy_url": "https://icriforum.org/",
-    },
-    "Timor-Leste": {
-        "agency": "Ministry of Agriculture, Livestock, Fisheries & Forestry (MALFF)",
-        "program": "Coral Triangle Initiative Timor-Leste & Nino Konis Santana Park",
-        "url": "https://coraltriangleinitiative.org/country/timor-leste",
-        "policy_url": "https://icriforum.org/",
-    },
-    "Honduras": {
-        "agency": "Instituto de Conservación Forestal (ICF) & MiAmbiente",
-        "program": "Bay Islands National Marine Park (Mesoamerican Reef)",
-        "url": "https://icf.gob.hn/",
-        "policy_url": "https://www.healthyreefs.org/",
-    },
-    "Puerto Rico": {
-        "agency": "DRNA (Dept. of Natural & Environmental Resources) & NOAA CRCP",
-        "program": "Puerto Rico Coral Reef Conservation & Management Program",
-        "url": "https://www.drna.pr.gov/",
-        "policy_url": "https://coralreef.noaa.gov/aboutcrcp/workplaces/pr.html",
-    },
-    "United Kingdom": {
-        "agency": "UK Blue Belt Programme (Cefas & MMO)",
-        "program": "UK Overseas Territories Coral Protection (Chagos, Cayman, Turks & Caicos, Bermuda, BVI)",
-        "url": "https://www.gov.uk/government/publications/the-blue-belt-programme",
-        "policy_url": "https://icriforum.org/members/united-kingdom/",
-    },
+REEF_RECORD_FMT = "<fffHBBBBBBBBH"
+REEF_RECORD_SIZE = struct.calcsize(REEF_RECORD_FMT)
+assert REEF_RECORD_SIZE == 24
+UNASSIGNED_COUNTRY_IDX = 65535
+
+# Explicit mapping from GCBD Country_Name_LUT values to Natural Earth 50m NAME/ADMIN
+GCBD_TO_NE_COUNTRY: dict[str, str] = {
+    "United States": "United States of America",
+    "Commonwealth of the Northern Mariana Islands": "N. Mariana Is.",
+    "Comoro Islands": "Comoros",
+    "Martinique": "France",
+    "Sao Tome & Principe": "São Tomé and Principe",
+    "Turks and Caicos": "Turks and Caicos Is.",
+    "Dominican Republic": "Dominican Rep.",
+    "Antigua and Barbuda": "Antigua and Barb.",
+    "British Virgin Islands": "British Virgin Is.",
+    "U.S. Virgin Islands": "U.S. Virgin Is.",
+    "Cayman Islands": "Cayman Is.",
+    "Cook Islands": "Cook Is.",
+    "Marshall Islands": "Marshall Is.",
+    "Solomon Islands": "Solomon Is.",
+    "Saint Vincent and the Grenadines": "St. Vin. and Gren.",
+    "Saint Kitts and Nevis": "St. Kitts and Nevis",
+    "Wallis and Futuna": "Wallis and Futuna Is.",
+    "Federated States of Micronesia": "Micronesia",
 }
 
 
-def latlon_to_xyz(lat_deg: np.ndarray, lon_deg: np.ndarray) -> np.ndarray:
-    la = np.deg2rad(lat_deg)
-    lo = np.deg2rad(lon_deg)
-    return np.column_stack([np.cos(la) * np.cos(lo), np.cos(la) * np.sin(lo), np.sin(la)])
-
-
 def sample_polygon_vertices(geom: dict, max_pts: int = 80) -> list[tuple[float, float]]:
-    pts = []
+    pts: list[tuple[float, float]] = []
     gtype = geom.get("type")
     rings = []
     if gtype == "Polygon":
@@ -341,41 +82,82 @@ def sample_polygon_vertices(geom: dict, max_pts: int = 80) -> list[tuple[float, 
             rings.append(poly[0])
     for ring in rings:
         step = max(1, len(ring) // max_pts)
-        for lo, la in ring[::step]:
-            pts.append((float(la), float(lo)))
+        for coord in ring[::step]:
+            pts.append((float(coord[1]), float(coord[0])))
     return pts
 
 
-def main() -> None:
+def load_gcbd_country_lookup(db_path: Path) -> dict[tuple[float, float], str]:
+    """Map exact float32 (lat, lon) coordinate keys to authoritative GCBD Country_Name."""
+    conn = sqlite3.connect(db_path)
+    cur = conn.cursor()
+    rows = cur.execute(
+        """
+        SELECT s.Latitude_Degrees, s.Longitude_Degrees, c.Country_Name
+        FROM Site_Info_tbl s
+        LEFT JOIN Country_Name_LUT c ON s.Country_Name = c.Country_ID
+        WHERE s.Latitude_Degrees IS NOT NULL
+          AND s.Longitude_Degrees IS NOT NULL
+          AND s.Latitude_Degrees BETWEEN -36.0 AND 36.0
+        ORDER BY s.Site_ID ASC
+        """
+    ).fetchall()
+    conn.close()
+
+    lookup: dict[tuple[float, float], str] = {}
+    for la, lo, cname in rows:
+        if cname is None or not str(cname).strip():
+            continue
+        la_f32 = float(np.float32(float(la)))
+        lo_f32 = float(np.float32(float(normalize_lon(float(lo)))))
+        key = (la_f32, lo_f32)
+        if key not in lookup:
+            lookup[key] = str(cname).strip()
+    return lookup
+
+
+def main() -> int:
     with open(VENDOR_DIR / "ne_50m_admin_0_countries.geojson", encoding="utf-8") as f:
         geo = json.load(f)
     with open(PROC_DIR / "meta.json", encoding="utf-8") as f:
         meta = json.load(f)
+    with open(PROC_DIR / "stations.json", encoding="utf-8") as f:
+        stations = json.load(f)
 
     n_years = len(meta["years"])
-    reefs_raw = (PROC_DIR / "reefs_points.bin").read_bytes()
-    n_reefs = meta["n_reefs"]
+    n_reefs = int(meta["n_reefs"])
+    reefs_path = PROC_DIR / "reefs_points.bin"
+    reefs_raw = bytearray(reefs_path.read_bytes())
+    if len(reefs_raw) != n_reefs * REEF_RECORD_SIZE:
+        raise RuntimeError(
+            f"reefs_points.bin size mismatch: got {len(reefs_raw)} bytes, "
+            f"expected {n_reefs * REEF_RECORD_SIZE} ({n_reefs} x {REEF_RECORD_SIZE})"
+        )
+
     rlats = np.empty(n_reefs, dtype=np.float32)
     rlons = np.empty(n_reefs, dtype=np.float32)
-    rareas = np.empty(n_reefs, dtype=np.float32)
+    robs = np.empty(n_reefs, dtype=np.float32)
     rcells = np.empty(n_reefs, dtype=np.uint16)
     rrisks = np.empty(n_reefs, dtype=np.uint8)
     for i in range(n_reefs):
-        la, lo, ar, ci, rk, _ = struct.unpack_from("<fffHBB", reefs_raw, i * 16)
-        rlats[i], rlons[i], rareas[i], rcells[i], rrisks[i] = la, lo, ar, ci, rk
+        la, lo, obs, ci, rk, *_ = struct.unpack_from(REEF_RECORD_FMT, reefs_raw, i * REEF_RECORD_SIZE)
+        rlats[i], rlons[i], robs[i], rcells[i], rrisks[i] = la, lo, obs, ci, rk
 
-    cell_anom = np.fromfile(PROC_DIR / "reef_cell_anom.bin", dtype=np.int8).reshape(-1, n_years) * 0.04
-    cell_recent_dt = cell_anom[:, -10:].mean(axis=1)
+    cell_anom_i8 = np.fromfile(PROC_DIR / "reef_cell_anom.bin", dtype=np.int8).reshape(-1, n_years)
+    cell_anom = np.where(cell_anom_i8 == -128, np.nan, cell_anom_i8.astype(np.float64) * 0.04)
+    cell_recent_dt = np.nanmean(cell_anom[:, -10:], axis=1)
 
-    # Extract country metadata & coastline vertex cloud for accurate reef -> nearest nation matching
-    countries = []
-    vertex_lats = []
-    vertex_lons = []
-    vertex_cidx = []
+    # Extract Natural Earth 50m countries & coastline vertex cloud
+    countries: list[dict] = []
+    name_to_cidx: dict[str, int] = {}
+    vertex_lats: list[float] = []
+    vertex_lons: list[float] = []
+    vertex_cidx: list[int] = []
 
     for feat in geo["features"]:
         p = feat.get("properties") or {}
         name = str(p.get("NAME") or p.get("ADMIN") or "").strip()
+        admin = str(p.get("ADMIN") or name).strip()
         sov = str(p.get("SOVEREIGNT") or name).strip()
         iso = str(p.get("ISO_A2_EH") or p.get("ISO_A2") or "").strip()
         if not name or name == "Antarctica":
@@ -389,85 +171,181 @@ def main() -> None:
             ly = float(np.mean([v[0] for v in verts]))
             lx = float(np.mean([v[1] for v in verts]))
         cidx = len(countries)
-        gov = GOV_CORAL_AGENCIES.get(name) or GOV_CORAL_AGENCIES.get(sov)
+        gov = GOV_CORAL_AGENCIES.get(name) or GOV_CORAL_AGENCIES.get(admin) or GOV_CORAL_AGENCIES.get(sov)
         countries.append(
             {
                 "id": cidx,
                 "name": name,
+                "admin": admin,
                 "sovereign": sov,
                 "iso": iso,
                 "lat": round(float(ly), 3),
                 "lon": round(float(lx), 3),
                 "label_rank": int(p.get("LABELRANK") or 5),
                 "gov": gov,
-                "reef_area_km2": 0.0,
                 "reef_sites": 0,
-                "mean_risk": 0.0,
-                "delta_t_recent": 0.0,
+                "reef_zone_area_km2": 0.0,
+                "station_count": 0,
+                "mean_risk": None,
+                "delta_t_recent": None,
             }
         )
+        for alias in (name, admin):
+            key = alias.lower()
+            if key not in name_to_cidx:
+                name_to_cidx[key] = cidx
         for la, lo in verts:
             vertex_lats.append(la)
             vertex_lons.append(lo)
             vertex_cidx.append(cidx)
 
-    # Match every one of the 18,420 reefs to its nearest coastal country (within 500 km)
+    # Build exact 3D unit-sphere KDTree over Natural Earth coastlines
     v_xyz = latlon_to_xyz(np.array(vertex_lats), np.array(vertex_lons))
-    v_cidx = np.array(vertex_cidx, dtype=np.int32)
-    tree = cKDTree(v_xyz)
+    v_cidx_arr = np.array(vertex_cidx, dtype=np.int32)
+    coast_tree = cKDTree(v_xyz)
 
-    r_xyz = latlon_to_xyz(rlats, rlons)
-    dists, nn = tree.query(r_xyz, k=1)
-    reef_cidx = np.full(n_reefs, 65535, dtype=np.uint16)
+    # Load authoritative GCBD Country_Name lookup
+    gcbd_country_lookup = load_gcbd_country_lookup(RAW_DIR / "gcbd" / "gcbd.db")
+
+    # Assign country_idx per GCBD reef site:
+    # 1. Authoritative GCBD Country_Name mapped to NE 50m entry
+    # 2. Fallback to nearest 50m coastline within 550 km ONLY if GCBD country is blank/unmatched (e.g., Netherlands Antilles)
+    # 3. Otherwise UNASSIGNED_COUNTRY_IDX (65535 = International Waters / Unassigned)
+    r_xyz = latlon_to_xyz(rlats.astype(np.float64), rlons.astype(np.float64))
+    dists_chord, nn_v = coast_tree.query(r_xyz, k=1)
+    dists_km = chord_to_gc_km(dists_chord)
+
+    reef_cidx = np.full(n_reefs, UNASSIGNED_COUNTRY_IDX, dtype=np.uint16)
+    assigned_by_gcbd = 0
+    assigned_by_coast = 0
+    unmatched_gcbd_names: dict[str, int] = {}
 
     for i in range(n_reefs):
-        if dists[i] * 6371.0 <= 550.0:
-            reef_cidx[i] = int(v_cidx[nn[i]])
+        key = (float(rlats[i]), float(rlons[i]))
+        gcbd_name = gcbd_country_lookup.get(key)
+        cidx_found: int | None = None
+        if gcbd_name:
+            mapped = GCBD_TO_NE_COUNTRY.get(gcbd_name, gcbd_name)
+            cidx_found = name_to_cidx.get(mapped.lower())
+            if cidx_found is None:
+                unmatched_gcbd_names[gcbd_name] = unmatched_gcbd_names.get(gcbd_name, 0) + 1
 
-    reef_cidx.tofile(PROC_DIR / "reef_country_idx.bin")
+        if cidx_found is not None:
+            reef_cidx[i] = cidx_found
+            assigned_by_gcbd += 1
+        elif dists_km[i] <= 550.0:
+            reef_cidx[i] = int(v_cidx_arr[nn_v[i]])
+            assigned_by_coast += 1
+        else:
+            reef_cidx[i] = UNASSIGNED_COUNTRY_IDX
 
-    # Aggregate reef stats per country
+    # Write country_idx directly into offset 22 of reefs_points.bin (24-byte struct <fffHBBBBBBBBH)
+    for i in range(n_reefs):
+        struct.pack_into("<H", reefs_raw, i * REEF_RECORD_SIZE + 22, int(reef_cidx[i]))
+    reefs_path.write_bytes(reefs_raw)
+
+    # Map each of the 214 NOAA CRW stations to its country to sum official reef_zone_area_km2
+    st_lats = np.array([float(s["lat"]) for s in stations], dtype=np.float64)
+    st_lons = np.array([float(s["lon"]) for s in stations], dtype=np.float64)
+    st_xyz = latlon_to_xyz(st_lats, st_lons)
+    st_d_chord, st_nn = coast_tree.query(st_xyz, k=1)
+    st_d_km = chord_to_gc_km(st_d_chord)
+
+    unassigned_station_zone_area = 0.0
+    unassigned_station_count = 0
+    for s_idx, s in enumerate(stations):
+        area_km2 = float(s.get("reef_zone_area_km2") or 0.0)
+        if st_d_km[s_idx] <= 550.0:
+            cid = int(v_cidx_arr[st_nn[s_idx]])
+            countries[cid]["reef_zone_area_km2"] += area_km2
+            countries[cid]["station_count"] += 1
+        else:
+            unassigned_station_zone_area += area_km2
+            unassigned_station_count += 1
+
+    # Aggregate GCBD site stats per country (equal-site weighting; missing risks excluded cleanly)
     for c in countries:
         cid = c["id"]
+        c["reef_zone_area_km2"] = round(float(c["reef_zone_area_km2"]), 1)
         mask = reef_cidx == cid
         if not np.any(mask):
             continue
-        w = rareas[mask].astype(np.float64)
-        w_sum = float(w.sum())
-        c["reef_area_km2"] = round(w_sum, 1)
-        c["reef_sites"] = int(mask.sum())
-        c["mean_risk"] = round(float(np.sum(rrisks[mask] * w) / max(w_sum, 1e-6)), 1)
-        c["delta_t_recent"] = round(float(np.sum(cell_recent_dt[rcells[mask]] * w) / max(w_sum, 1e-6)), 2)
-        # Re-center reef focus coordinates on weighted reef centroid for flying to the country's reefs
-        c["reef_lat"] = round(float(np.sum(rlats[mask] * w) / max(w_sum, 1e-6)), 3)
-        # Circular mean for longitude (handles dateline-crossing nations like Fiji/Kiribati)
-        lo_rad = np.deg2rad(rlons[mask])
-        c["reef_lon"] = round(float(np.rad2deg(math.atan2(np.sum(np.sin(lo_rad) * w), np.sum(np.cos(lo_rad) * w)))), 3)
+        n_sites = int(mask.sum())
+        c["reef_sites"] = n_sites
+
+        valid_r = rrisks[mask] != 255
+        if np.any(valid_r):
+            c["mean_risk"] = round(float(np.mean(rrisks[mask][valid_r])), 1)
+
+        dt_vals = cell_recent_dt[rcells[mask]]
+        dt_fin = dt_vals[np.isfinite(dt_vals)]
+        if len(dt_fin) > 0:
+            c["delta_t_recent"] = round(float(np.mean(dt_fin)), 2)
+
+        # Equal-site reef centroid with circular longitude mean (antimeridian-safe)
+        c["reef_lat"] = round(float(np.mean(rlats[mask])), 3)
+        lo_rad = np.deg2rad(rlons[mask].astype(np.float64))
+        c["reef_lon"] = round(float(np.rad2deg(math.atan2(np.mean(np.sin(lo_rad)), np.mean(np.cos(lo_rad))))), 3)
 
         if c["gov"] is None:
-            # Provide authoritative ICRI / Ocean+ Habitats coral conservation profile for smaller nations
             c["gov"] = {
                 "agency": f"National Marine & Environmental Authority ({c['name']})",
-                "program": "ICRI & UNEP-WCMC Ocean+ Coral Reef Protection Profile",
+                "program": "ICRI & Global Coral Reef Monitoring Network (GCRMN) Country Profile",
                 "url": "https://icriforum.org/members/",
-                "policy_url": "https://habitats.oceanplus.org/",
+                "policy_url": "https://gcrmn.net/",
+                "link_verified_date": GOV_LINKS_VERIFIED_DATE,
             }
 
-    reef_nations = [c for c in countries if c["reef_sites"] > 0]
-    reef_nations.sort(key=lambda c: c["reef_area_km2"], reverse=True)
+    # Exact reconciliation check: assigned + unassigned == total_reefs
+    assigned_sites_sum = sum(c["reef_sites"] for c in countries)
+    unassigned_sites = int(np.sum(reef_cidx == UNASSIGNED_COUNTRY_IDX))
+    assert assigned_sites_sum + unassigned_sites == n_reefs, (
+        f"Country site reconciliation failed: {assigned_sites_sum} + {unassigned_sites} != {n_reefs}"
+    )
+
+    reef_nations = [c for c in countries if c["reef_sites"] > 0 or c["station_count"] > 0]
+    reef_nations.sort(key=lambda c: (c["reef_sites"], c["reef_zone_area_km2"]), reverse=True)
+    total_zone_area = round(
+        sum(c["reef_zone_area_km2"] for c in countries) + unassigned_station_zone_area, 1
+    )
 
     out = {
         "total_countries": len(countries),
         "reef_nations_count": len(reef_nations),
+        "total_reef_sites": n_reefs,
+        "assigned_reef_sites": assigned_sites_sum,
+        "unassigned_sites": unassigned_sites,
+        "unassigned_label": "International Waters / Unassigned",
+        "total_reef_zone_area_km2": total_zone_area,
+        "unassigned_reef_zone_area_km2": round(unassigned_station_zone_area, 1),
+        "unassigned_station_count": unassigned_station_count,
+        "assignment_summary": {
+            "gcbd_authoritative_country": assigned_by_gcbd,
+            "coastline_550km_fallback": assigned_by_coast,
+            "unassigned": unassigned_sites,
+        },
+        "gov_links_verified_date": GOV_LINKS_VERIFIED_DATE,
         "countries": countries,
     }
     with open(PROC_DIR / "countries_governance.json", "w", encoding="utf-8") as f:
         json.dump(out, f)
 
-    print(f"Matched reefs across {len(reef_nations)} coral-reef countries/territories (total {len(countries)} country labels).")
-    for c in reef_nations[:10]:
-        print(f"  {c['name']:26s} | {c['reef_area_km2']:8,.1f} km2 | {c['reef_sites']:5d} sites | Risk={c['mean_risk']:4.1f} | {c['gov']['agency'][:42]}")
+    print(
+        f"Country governance complete: {len(reef_nations)} reef nations/territories "
+        f"(assigned={assigned_sites_sum:,} [GCBD={assigned_by_gcbd:,}, coast={assigned_by_coast:,}], "
+        f"unassigned={unassigned_sites:,}, sum={assigned_sites_sum + unassigned_sites:,}/{n_reefs:,})."
+    )
+    if unmatched_gcbd_names:
+        print(f"  GCBD names routed via 550 km coastline fallback: {unmatched_gcbd_names}")
+    for c in reef_nations[:12]:
+        ag = c["gov"]["agency"][:42] if c.get("gov") else "—"
+        rk = f"{c['mean_risk']:4.1f}" if c["mean_risk"] is not None else " n/a"
+        print(
+            f"  {c['name']:26s} | {c['reef_sites']:5d} sites | "
+            f"{c['reef_zone_area_km2']:9,.1f} km2 CRW zone | Risk={rk} | {ag}"
+        )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

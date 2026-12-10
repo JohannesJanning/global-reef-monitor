@@ -4,9 +4,15 @@ on:
   push:
     branches: [main]
   schedule:
-    # Refresh live NOAA 5 km satellite SST/DHW, Climate Pulse ERA5, Open-Meteo & CoralWatch daily at 07:00 UTC
+    # Refresh live NOAA 5 km satellite SST/DHW, CRW Regional Virtual Stations, Climate Pulse ERA5 & Open-Meteo daily at 07:00 UTC
     - cron: '0 7 * * *'
   workflow_dispatch:
+    inputs:
+      allow_partial:
+        description: 'Allow partial realtime refresh if a non-critical feed fails (preserves last-known-good files)'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -18,25 +24,76 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  test:
+    name: Pre-deploy verification suite
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Refresh live satellite, weather, Climate Pulse & CoralWatch feeds (scheduled / manual)
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync pinned Python environment (with dev test dependencies)
+        run: uv sync --frozen
+
+      - name: Run mandatory science, geospatial, pipeline & security tests
+        run: uv run --frozen pytest tests/test_science.py tests/test_geospatial.py tests/test_pipeline.py tests/test_security.py -v
+
+  build:
+    name: Build & validate static Pages bundle
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Sync pinned runtime dependencies (uv.lock)
+        run: uv sync --frozen --no-dev
+
+      - name: Refresh live satellite, virtual stations, Climate Pulse & Open-Meteo feeds (scheduled / manual)
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: |
-          python3 -m pip install --quiet numpy scipy pandas xarray netCDF4 requests
-          python3 scripts/fetch_realtime_and_solar.py --realtime-only --force || echo "Realtime refresh skipped (using committed snapshot)"
-          python3 scripts/fetch_coralwatch.py || echo "CoralWatch refresh skipped (using committed snapshot)"
+          if [ "${{ inputs.allow_partial }}" = "true" ]; then
+            uv run --frozen --no-dev python scripts/fetch_realtime_and_solar.py --realtime-only --force --allow-partial
+          else
+            uv run --frozen --no-dev python scripts/fetch_realtime_and_solar.py --realtime-only --force
+          fi
 
-      - name: Assemble static site bundle
+      - name: Validate processed data bundle schema, byte lengths & freshness
+        run: uv run --frozen --no-dev python scripts/fetch_realtime_and_solar.py --validate-only
+
+      - name: Assemble static site bundle & verify license/redistribution hygiene
+        env:
+          ARCGIS_API_KEY: ${{ secrets.ARCGIS_API_KEY }}
         run: |
+          set -euo pipefail
+          rm -rf _site
           mkdir -p _site/data
           cp -r web/* _site/
           cp -r data/processed/* _site/data/
+          python3 -c 'import json, os, pathlib; key = os.environ.get("ARCGIS_API_KEY", "").strip(); pathlib.Path("_site/config.js").write_text("window.GRM_CONFIG = " + json.dumps({"arcgisApiKey": key}) + ";\n", encoding="utf-8")'
           touch _site/.nojekyll
+
+          if [ ! -f "_site/THIRD_PARTY_NOTICES.md" ]; then
+            echo "ERROR: Required _site/THIRD_PARTY_NOTICES.md is missing" >&2
+            exit 1
+          fi
+
+          PROHIBITED="$(find _site -type f \( -name 'coralwatch_surveys.json' -o -name 'unep_wcmc*' \))"
+          if [ -n "$PROHIBITED" ]; then
+            echo "ERROR: Prohibited redistribution file(s) found in _site/:" >&2
+            echo "$PROHIBITED" >&2
+            exit 1
+          fi
+
           du -sh _site
 
       - name: Setup Pages
@@ -48,6 +105,7 @@ jobs:
           path: _site
 
   deploy:
+    name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -57,3 +115,4 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+

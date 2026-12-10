@@ -1,8 +1,8 @@
-basin,reef_sites,reef_area_km2,area_share_pct,base_sst,recent_sst,delta_t_recent,trend_decade_modern,mean_risk_score,severe_or_critical_pct,critical_pct,peak_dhw_2023_2026
-Coral Triangle & SE Asia,9301,39234.2,26.1,28.39,28.96,0.57,0.143,40.1,11.2,5.0,5.68
-Western & Central Pacific,1772,36671.0,24.4,27.4,28.2,0.795,0.181,64.5,62.5,14.5,9.23
-Australia & GBR,1612,28672.8,19.1,26.42,27.15,0.721,0.132,54.2,6.1,0.1,8.26
-Indian Ocean,3006,19229.2,12.8,27.42,28.28,0.852,0.154,65.5,52.5,24.0,11.1
-Atlantic & Caribbean,1499,15538.6,10.3,26.97,27.77,0.793,0.199,69.3,59.9,31.8,12.94
-Red Sea & Middle East,857,10895.9,7.3,27.38,28.2,0.824,0.246,77.8,73.9,64.0,12.4
-Eastern Pacific,373,10.9,0.0,23.76,24.71,0.949,0.187,82.9,97.8,72.0,32.67
+basin,reef_sites,site_share_pct,reef_zone_area_km2,zone_area_share_pct,base_sst,recent_sst,delta_t_recent,trend_decade_modern,trend_se_decade,mean_risk_score,severe_or_critical_pct,critical_pct,mean_peak_dhw_2023_2026
+Coral Triangle & SE Asia,3458,24.2,3750841.9,43.5,27.29,28.13,0.836,0.173,0.019,58.5,38.2,14.8,9.6
+Western & Central Pacific,1032,7.2,1563736.5,18.1,27.03,27.87,0.837,0.189,0.014,61.7,54.1,13.5,8.06
+Australia & GBR,1209,8.5,755845.7,8.8,25.86,26.65,0.789,0.153,0.028,60.7,33.5,1.5,8.52
+Indian Ocean,935,6.5,787831.6,9.1,27.27,28.17,0.908,0.166,0.019,54.6,19.6,2.8,8.81
+Atlantic & Caribbean,7125,49.9,1118723.9,13.0,27.21,27.94,0.725,0.187,0.02,72.3,81.4,22.6,16.8
+Red Sea & Middle East,406,2.8,548427.7,6.4,26.29,27.33,1.044,0.275,0.026,76.2,69.6,59.3,16.69
+Eastern Pacific,124,0.9,96530.9,1.1,26.0,26.75,0.749,0.171,0.052,74.2,88.7,13.7,19.75

@@ -1,7 +1,7 @@
 [project]
 name = "ocean-coral-risk"
 version = "0.1.0"
-description = "Add your description here"
+description = "Global Reef Monitor (GRM): Open-data ocean temperature anomaly, NOAA CRW thermal stress, and coral reef observatory pipeline"
 requires-python = ">=3.11"
 dependencies = [
     "cdsapi>=0.7.7",
@@ -13,4 +13,9 @@ dependencies = [
     "requests>=2.34.2",
     "scipy>=1.17.1",
     "xarray>=2026.9.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
 ]

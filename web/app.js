@@ -1,5 +1,5 @@
 /* ============================================================================
-   Global Ocean Warming & Coral Reef Risk Monitor (1854–2026)
+   Global Ocean Warming & Coral Reef Risk Monitor (1850–2026)
    Native 3D WebGL Globe powered by MapLibre GL JS v5 (projection: 'globe')
    ============================================================================ */
 
@@ -9,7 +9,10 @@ const TIER_COLORS = {
   High:     '#d97706',
   Moderate: '#0074b2',
   Low:      '#0d9488',
+  NoData:   '#94a3b8',
 };
+
+const VALID_TIERS = new Set(['Critical', 'Severe', 'High', 'Moderate', 'Low', 'NoData']);
 
 const BASIN_VIEWS = {
   'Coral Triangle & SE Asia':  { lat: 2,   lon: 122, zoom: 3.6 },
@@ -21,46 +24,85 @@ const BASIN_VIEWS = {
   'Eastern Pacific':           { lat: 4,   lon: -95, zoom: 3.6 },
 };
 
-const ACA_LEGENDS = {
-  benthic: [
-    ['#ff6161', 'Coral / Algae'],
-    ['#668438', 'Seagrass'],
-    ['#fff3a1', 'Sand'],
-    ['#e0c05e', 'Rubble'],
-    ['#b19c3a', 'Rock'],
-    ['#9bcc4f', 'Microalgal Mats'],
-  ],
-  geomorphic: [
-    ['#cd6812', 'Reef Crest'],
-    ['#288471', 'Reef Slope'],
-    ['#77d0fc', 'Outer Reef Flat'],
-    ['#c5a7cb', 'Inner Reef Flat'],
-    ['#2ca2f9', 'Shallow Lagoon'],
-    ['#2c5fa8', 'Deep Lagoon'],
-    ['#d4a373', 'Plateau'],
-  ],
-};
+// ============================================================================
+// Security, Formatting & Geodesic Helpers
+// ============================================================================
+function escapeHtml(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
-const ACA_CLASS_COLORS = {
-  'Coral/Algae':           '#ff6161',
-  'Seagrass':              '#668438',
-  'Sand':                  '#fff3a1',
-  'Rubble':                '#e0c05e',
-  'Rock':                  '#b19c3a',
-  'Microalgal Mats':       '#9bcc4f',
-  'Reef Crest':            '#cd6812',
-  'Reef Slope':            '#288471',
-  'Outer Reef Flat':       '#77d0fc',
-  'Inner Reef Flat':       '#c5a7cb',
-  'Terrestrial Reef Flat': '#92739d',
-  'Back Reef Slope':       '#4ea8de',
-  'Sheltered Reef Slope':  '#614272',
-  'Shallow Lagoon':        '#2ca2f9',
-  'Deep Lagoon':           '#2c5fa8',
-  'Plateau':               '#d4a373',
-  'Small Reef':            '#f48c06',
-  'Patch Reefs':           '#f48c06',
-};
+function safeHref(url) {
+  if (typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('./') || trimmed.startsWith('../')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed, window.location.origin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.href;
+    }
+  } catch (_e) {
+    return '';
+  }
+  return '';
+}
+
+function safeTierClass(tier) {
+  return VALID_TIERS.has(tier) ? tier : 'NoData';
+}
+
+function fmtSigned(v, decimals = 2, suffix = '') {
+  if (v == null || !Number.isFinite(Number(v))) return 'No Data';
+  const num = Number(v);
+  let fixed = num.toFixed(decimals);
+  const rounded = Number(fixed);
+  if (rounded === 0) fixed = (0).toFixed(decimals);
+  const sign = rounded > 0 ? '+' : '';
+  return `${sign}${fixed}${suffix}`;
+}
+
+function fmtNum(v, decimals = 1, suffix = '') {
+  if (v == null || !Number.isFinite(Number(v))) return 'No Data';
+  return `${Number(v).toFixed(decimals)}${suffix}`;
+}
+
+function degToRad(d) { return d * (Math.PI / 180); }
+function radToDeg(r) { return r * (180 / Math.PI); }
+
+function wrapLon(lon) {
+  let x = lon;
+  while (x > 180) x -= 360;
+  while (x < -180) x += 360;
+  return x;
+}
+
+function haversineKm(lat1, lon1, lat2, lon2) {
+  const R = 6371.0;
+  const dLat = degToRad(lat2 - lat1);
+  const dLon = degToRad(wrapLon(lon2 - lon1));
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(degToRad(lat1)) * Math.cos(degToRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+}
+
+function getRiskTier(rk) {
+  if (rk == null || rk === 255 || !Number.isFinite(Number(rk))) return 'NoData';
+  const v = Number(rk);
+  return v >= 80 ? 'Critical' : v >= 65 ? 'Severe' : v >= 45 ? 'High' : v >= 25 ? 'Moderate' : 'Low';
+}
+
+function getTierDisplayLabel(tier) {
+  return tier === 'NoData' ? 'No Data' : tier;
+}
 
 // ============================================================================
 // Scientific Colormap LUTs (256-entry RGB tables)
@@ -154,6 +196,9 @@ const state = {
   dhwGrid: null,
   reefCellDhw: null,
   reefCellAnom: null,
+  reefCellStats: null,
+  reefCrwDhw: null,
+  reefCrwDhwYears: 24,
   reefs: null,
 
   solarMeta: null,
@@ -170,26 +215,29 @@ const state = {
   rtSstaGrid: null,
   rtDhwGrid: null,
   rtReefDhw: null,
-  rtCloudGrid: null,
-  rtCloudSmooth: null,  // Spatially smoothed live cloud field (zero sharp creases!)
+  rtReefSampling: null,
+  rtHourlyWm2: null,
+  rtHourlyUv: null,
+  rtHourlyCloud: null,
   rtStations: {},
   climatePulse: null,
   cpMode: 'sst',
 
   countriesData: null,
   reefCountryIdx: null,
-  coralwatch: [],
+  bleachingSurveys: [],
+  bleachingSurveysMeta: null,
 
   feedMode: 'historical', // 'historical' | 'realtime'
   baseMap: 'atlas',       // 'atlas' | 'satellite'
   oceanOpacity: 0.88,
   yearIdx: 0,
   oceanMode: 'anom',      // 'anom' | 'dhw' | 'abs' | 'solar' | 'solar_cumul' | 'uv'
-  reefMode: 'risk',       // 'risk' (default, matches Inspector 10y Risk) | 'live' (active Bleaching DHW) | 'off'
+  reefMode: 'risk',       // 'risk' | 'live' | 'off'
   showCountries: true,
   showStations: true,
   showCoastlines: true,
-  showCoralWatch: true,
+  showBleachingSurveys: true,
   showDayNight: false,
   utcCustomMinutes: null,
   activeBasin: 'ALL',
@@ -207,7 +255,10 @@ let map = null;
 let oceanCanvas = null;
 let oceanCtx = null;
 let oceanImgData = null;
-let mercRowLats = null; // Precomputed exact Web Mercator latitude per canvas row!
+let mercRowLats = null; // Precomputed exact Web Mercator latitude per canvas row
+let canvasFlushRaf = null;
+let oceanRenderRaf = null;
+let pendingOceanYearIdx = null;
 let reefGeoJSON = null;
 let stationGeoJSON = null;
 let countryLabelItems = [];
@@ -241,11 +292,8 @@ const yearCursorPlugin = {
 };
 
 // ============================================================================
-// Solar Astronomy Helpers
+// Solar Astronomy Helpers & Exact Spherical Small-Circle Terminator
 // ============================================================================
-function degToRad(d) { return d * (Math.PI / 180); }
-function radToDeg(r) { return r * (180 / Math.PI); }
-
 function getSolarDate() {
   const now = new Date();
   if (state.utcCustomMinutes === null) return now;
@@ -265,50 +313,138 @@ function getSubsolarLatLon(dateObj) {
     229.18 * (0.000075 + 0.001868 * Math.cos(gamma) - 0.032077 * Math.sin(gamma) -
       0.014615 * Math.cos(2 * gamma) - 0.040849 * Math.sin(2 * gamma));
   const subLat = radToDeg(declRad);
-  let subLon = 180.0 - (utcHours * 15.0 + eqTimeMin * 0.25);
-  while (subLon > 180) subLon -= 360;
-  while (subLon < -180) subLon += 360;
+  const subLon = wrapLon(180.0 - (utcHours * 15.0 + eqTimeMin * 0.25));
   return { lat: subLat, lon: subLon };
 }
 
-// Compute exact night-hemisphere polygon ring for MapLibre Globe (antipodal 90 deg spherical cap)
-function buildNightHemisphereGeoJSON(dateObj) {
-  const { lat: sLat, lon: sLon } = getSubsolarLatLon(dateObj);
-  const declRad = degToRad(sLat);
-  const tanDecl = Math.tan(declRad);
-  const poleLat = sLat >= 0 ? -89.9 : 89.9;
+// Exact spherical small-circle boundary around antisolar point (-sLat, sLon + 180°).
+// Handles equinoxes, solstices, high latitudes, and antimeridian splits cleanly in GeoJSON.
+function buildSphericalCapFeature(centerLatDeg, centerLonDeg, radiusDeg, bandProp) {
+  const aLat = degToRad(centerLatDeg);
+  const aLon = degToRad(centerLonDeg);
+  const rho = degToRad(radiusDeg);
+  const sinA = Math.sin(aLat);
+  const cosA = Math.cos(aLat);
+  const sinR = Math.sin(rho);
+  const cosR = Math.cos(rho);
 
-  // Build smooth terminator curve across -180..+180 (split cleanly at antimeridian)
-  const makeBand = (altDegOffset) => {
-    const ring = [];
-    const sinOff = Math.sin(degToRad(altDegOffset));
-    for (let lon = -180; lon <= 180; lon += 3) {
-      const h = degToRad(lon - sLon);
-      // Approximate solar terminator latitude for elevation = altDegOffset
-      let latDeg;
-      if (Math.abs(tanDecl) < 1e-4) {
-        latDeg = Math.cos(h) < 0 ? poleLat : -poleLat;
-      } else {
-        const baseLat = radToDeg(Math.atan(-Math.cos(h) / tanDecl));
-        latDeg = Math.max(-89.5, Math.min(89.5, baseLat + (sLat >= 0 ? -altDegOffset : altDegOffset)));
-      }
-      ring.push([lon, latDeg]);
-    }
-    ring.push([180, poleLat]);
-    ring.push([-180, poleLat]);
-    ring.push(ring[0]);
+  // Sample exact small circle on unit sphere
+  const steps = 360;
+  const pts = [];
+  for (let i = 0; i < steps; i++) {
+    const theta = (i / steps) * 2 * Math.PI;
+    const sinLat = Math.max(-1, Math.min(1, sinA * cosR + cosA * sinR * Math.cos(theta)));
+    const lat = radToDeg(Math.asin(sinLat));
+    const lon = wrapLon(radToDeg(aLon + Math.atan2(Math.sin(theta) * sinR * cosA, cosR - sinA * sinLat)));
+    pts.push([lon, Math.max(-89.95, Math.min(89.95, lat))]);
+  }
+
+  const enclosesNorth = centerLatDeg + radiusDeg >= 90.0 - 1e-4;
+  const enclosesSouth = centerLatDeg - radiusDeg <= -90.0 + 1e-4;
+
+  // Case 1: Cap encloses exactly one pole (winds monotonically across -180..+180)
+  if (enclosesNorth !== enclosesSouth) {
+    const poleLat = enclosesNorth ? 89.95 : -89.95;
+    const sorted = pts.slice().sort((p, q) => p[0] - q[0]);
+    // Interpolate exact boundary latitude at ±180° from the wrapped pair (last -> first)
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const span = (first[0] + 360) - last[0];
+    const t = span > 1e-6 ? (180 - last[0]) / span : 0.5;
+    const edgeLat = last[1] + (first[1] - last[1]) * t;
+
+    const ring = [[-180, edgeLat], ...sorted, [180, edgeLat], [180, poleLat], [-180, poleLat], [-180, edgeLat]];
     return {
       type: 'Feature',
-      properties: { band: altDegOffset },
+      properties: { band: bandProp },
       geometry: { type: 'Polygon', coordinates: [ring] },
     };
-  };
+  }
 
+  // Case 2: Exact equinox (encloses both poles, radiusDeg === 90, centerLatDeg ~ 0)
+  if (enclosesNorth && enclosesSouth) {
+    const lonW = wrapLon(centerLonDeg - 90);
+    const lonE = wrapLon(centerLonDeg + 90);
+    const makeRect = (w, e) => [
+      [w, -89.95], [e, -89.95], [e, 89.95], [w, 89.95], [w, -89.95],
+    ];
+    if (lonW < lonE) {
+      return {
+        type: 'Feature',
+        properties: { band: bandProp },
+        geometry: { type: 'Polygon', coordinates: [makeRect(lonW, lonE)] },
+      };
+    }
+    return {
+      type: 'Feature',
+      properties: { band: bandProp },
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: [[makeRect(lonW, 180)], [makeRect(-180, lonE)]],
+      },
+    };
+  }
+
+  // Case 3: Cap encloses neither pole (e.g. -6° civil twilight near equinox)
+  // Check whether the closed oval crosses the antimeridian ±180°
+  let crosses = false;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (Math.abs(b[0] - a[0]) > 180) {
+      crosses = true;
+      break;
+    }
+  }
+  if (!crosses) {
+    const ring = [...pts, pts[0]];
+    return {
+      type: 'Feature',
+      properties: { band: bandProp },
+      geometry: { type: 'Polygon', coordinates: [ring] },
+    };
+  }
+
+  // Split closed oval cleanly at ±180° into eastern (+180 side) and western (-180 side) polygons
+  const eastRing = [];
+  const westRing = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const targetA = a[0] >= 0 ? eastRing : westRing;
+    targetA.push(a);
+    const diff = b[0] - a[0];
+    if (Math.abs(diff) > 180) {
+      const bLonUnwrapped = diff > 0 ? b[0] - 360 : b[0] + 360;
+      const seamLon = a[0] >= 0 ? 180 : -180;
+      const frac = (seamLon - a[0]) / (bLonUnwrapped - a[0]);
+      const seamLat = a[1] + (b[1] - a[1]) * frac;
+      targetA.push([seamLon, seamLat]);
+      const targetB = b[0] >= 0 ? eastRing : westRing;
+      targetB.push([-seamLon, seamLat]);
+    }
+  }
+  const polys = [];
+  if (eastRing.length >= 3) polys.push([[...eastRing, eastRing[0]]]);
+  if (westRing.length >= 3) polys.push([[...westRing, westRing[0]]]);
+  return {
+    type: 'Feature',
+    properties: { band: bandProp },
+    geometry: polys.length === 1
+      ? { type: 'Polygon', coordinates: polys[0] }
+      : { type: 'MultiPolygon', coordinates: polys },
+  };
+}
+
+function buildNightHemisphereGeoJSON(dateObj) {
+  const { lat: sLat, lon: sLon } = getSubsolarLatLon(dateObj);
+  const antiLat = -sLat;
+  const antiLon = wrapLon(sLon + 180.0);
   return {
     type: 'FeatureCollection',
     features: [
-      makeBand(0),   // Civil twilight edge
-      makeBand(-6),  // Deep night core
+      buildSphericalCapFeature(antiLat, antiLon, 90.0, 0),   // 0° solar horizon
+      buildSphericalCapFeature(antiLat, antiLon, 84.0, -6),  // -6° civil twilight core
     ],
   };
 }
@@ -322,45 +458,56 @@ async function loadAllData() {
     if (el) el.textContent = msg;
   };
 
-  setStatus('Fetching metadata, 214 coral regions, 107 reef nations, Climate Pulse ERA5 & 50m borders…');
+  setStatus('Fetching metadata, 214 coral regions, reef nations, Climate Pulse ERA5 & borders…');
   const [
-    meta, globalTs, stations, solarMeta, solarStations, rtMeta, rtStations,
-    climatePulse, era5Meta, countriesData, coralwatchData, countriesGeo, coastGeo,
+    meta, globalTs, stations, solarStations, rtMeta, rtStations,
+    climatePulse, era5Meta, countriesData, bleachingSurveysData, reefCellStats,
+    countriesGeo, coastGeo, neReefsGeo,
   ] = await Promise.all([
     fetch('./data/meta.json').then((r) => r.json()),
     fetch('./data/global_timeseries.json').then((r) => r.json()),
     fetch('./data/stations.json').then((r) => r.json()),
-    fetch('./data/solar_meta.json').then((r) => r.json()).catch(() => null),
     fetch('./data/solar_stations.json').then((r) => r.json()).catch(() => ({})),
     fetch('./data/realtime_meta.json').then((r) => r.json()).catch(() => null),
     fetch('./data/rt_stations.json').then((r) => r.json()).catch(() => ({})),
     fetch('./data/climate_pulse_daily.json').then((r) => r.json()).catch(() => null),
     fetch('./data/era5_meta.json').then((r) => r.json()).catch(() => null),
     fetch('./data/countries_governance.json').then((r) => r.json()).catch(() => null),
-    fetch('./data/coralwatch_surveys.json').then((r) => r.json()).catch(() => null),
+    fetch('./data/bleaching_surveys.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch('./data/reef_cell_stats.json').then((r) => (r.ok ? r.json() : null)).catch(() => null),
     fetch('./vendor/ne_50m_admin_0_countries.geojson').then((r) => r.json()),
     fetch('./vendor/ne_50m_coastline.geojson').then((r) => r.json()),
+    fetch('./vendor/ne_10m_reefs.geojson').then((r) => (r.ok ? r.json() : null)).catch(() => null),
   ]);
 
   state.meta = meta;
   state.globalTs = globalTs;
   state.stations = stations;
-  state.solarMeta = solarMeta;
+  state.solarMeta = null;
   state.solarStations = solarStations || {};
   state.rtMeta = rtMeta;
   state.rtStations = rtStations || {};
   state.climatePulse = climatePulse;
   state.era5Meta = era5Meta;
   state.countriesData = countriesData;
-  state.coralwatch = (coralwatchData && coralwatchData.surveys) ? coralwatchData.surveys : [];
+  state.reefCellStats = Array.isArray(reefCellStats) ? reefCellStats : null;
+  state.bleachingSurveysMeta = bleachingSurveysData;
+  state.bleachingSurveys = (bleachingSurveysData && Array.isArray(bleachingSurveysData.surveys))
+    ? bleachingSurveysData.surveys
+    : [];
 
   const idx2024 = meta.years.indexOf(2024);
   state.yearIdx = idx2024 >= 0 ? idx2024 : meta.years.length - 1;
 
-  setStatus('Streaming 173-year SST, 1948–2026 solar, live 5 km satellite grids & 18,420 reefs…');
+  const nYearsSpan = meta.years.length;
+  const nReefsTxt = Number(meta.n_reefs || 0).toLocaleString();
+  setStatus(`Streaming ${nYearsSpan}-year SST, ERA5 solar, live 5 km satellite grids & ${nReefsTxt} reef sites…`);
+
+  const fetchBin = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
   const [
-    anomBuf, absBuf, dhwGlobeBuf, reefsBuf, dhwBuf, cellAnomBuf, reefCountryBuf,
-    solarWm2Buf, solarCumulBuf, rtSstBuf, rtSstaBuf, rtDhwBuf, rtReefDhwBuf, rtCloudBuf,
+    anomBuf, absBuf, dhwGlobeBuf, reefsBuf, dhwBuf, cellAnomBuf, reefCrwDhwBuf,
+    rtSstBuf, rtSstaBuf, rtDhwBuf, rtReefDhwBuf, rtReefSamplingBuf,
+    rtHourlyWm2Buf, rtHourlyUvBuf, rtHourlyCloudBuf,
   ] = await Promise.all([
     fetch('./data/sst_anom_grid.bin').then((r) => r.arrayBuffer()),
     fetch('./data/sst_abs_grid.bin').then((r) => r.arrayBuffer()),
@@ -368,14 +515,15 @@ async function loadAllData() {
     fetch('./data/reefs_points.bin').then((r) => r.arrayBuffer()),
     fetch('./data/reef_cell_dhw.bin').then((r) => r.arrayBuffer()),
     fetch('./data/reef_cell_anom.bin').then((r) => r.arrayBuffer()),
-    fetch('./data/reef_country_idx.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/solar_wm2_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/solar_cumul_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/rt_sst_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/rt_ssta_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/rt_dhw_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/rt_reef_dhw.bin').then((r) => r.arrayBuffer()).catch(() => null),
-    fetch('./data/rt_cloud_grid.bin').then((r) => r.arrayBuffer()).catch(() => null),
+    fetchBin('./data/reef_crw_dhw.bin'),
+    fetchBin('./data/rt_sst_grid.bin'),
+    fetchBin('./data/rt_ssta_grid.bin'),
+    fetchBin('./data/rt_dhw_grid.bin'),
+    fetchBin('./data/rt_reef_dhw.bin'),
+    fetchBin('./data/rt_reef_sampling.bin'),
+    fetchBin('./data/rt_hourly_wm2.bin'),
+    fetchBin('./data/rt_hourly_uv.bin'),
+    fetchBin('./data/rt_hourly_cloud.bin'),
   ]);
 
   state.anomGrid = new Int8Array(anomBuf);
@@ -383,41 +531,89 @@ async function loadAllData() {
   state.dhwGrid = new Uint8Array(dhwGlobeBuf);
   state.reefCellDhw = new Uint8Array(dhwBuf);
   state.reefCellAnom = new Int8Array(cellAnomBuf);
-  if (reefCountryBuf) state.reefCountryIdx = new Uint16Array(reefCountryBuf);
-  if (solarWm2Buf) state.solarWm2Grid = new Uint8Array(solarWm2Buf);
-  if (solarCumulBuf) state.solarCumulGrid = new Uint16Array(solarCumulBuf);
+  if (reefCrwDhwBuf && meta.n_reefs > 0) {
+    state.reefCrwDhw = new Uint8Array(reefCrwDhwBuf);
+    state.reefCrwDhwYears = Math.max(1, Math.floor(state.reefCrwDhw.length / meta.n_reefs));
+  }
   if (rtSstBuf) state.rtSstGrid = new Int8Array(rtSstBuf);
   if (rtSstaBuf) state.rtSstaGrid = new Int8Array(rtSstaBuf);
   if (rtDhwBuf) state.rtDhwGrid = new Uint8Array(rtDhwBuf);
   if (rtReefDhwBuf) state.rtReefDhw = new Uint8Array(rtReefDhwBuf);
-  if (rtCloudBuf) {
-    state.rtCloudGrid = new Uint8Array(rtCloudBuf);
-    state.rtCloudSmooth = buildSmoothedCloudField(state.rtCloudGrid);
-  }
+  if (rtReefSamplingBuf) state.rtReefSampling = new Uint8Array(rtReefSamplingBuf);
+  if (rtHourlyWm2Buf) state.rtHourlyWm2 = new Uint8Array(rtHourlyWm2Buf);
+  if (rtHourlyUvBuf) state.rtHourlyUv = new Uint8Array(rtHourlyUvBuf);
+  if (rtHourlyCloudBuf) state.rtHourlyCloud = new Uint8Array(rtHourlyCloudBuf);
 
-  // Unpack all 18,420 UNEP-WCMC coral reef sites
+  // Unpack reef sites (24-byte <fffHBBBBBBBBH contract, with 16-byte fallback)
   const nReefs = meta.n_reefs;
+  const recBytes = meta.reef_record_bytes || (nReefs > 0 && reefsBuf.byteLength === nReefs * 24 ? 24 : 16);
   const dv = new DataView(reefsBuf);
   const lats = new Float32Array(nReefs);
   const lons = new Float32Array(nReefs);
-  const areas = new Float32Array(nReefs);
+  const obsCounts = new Float32Array(nReefs);
   const cellIdxs = new Uint16Array(nReefs);
   const risks = new Uint8Array(nReefs);
   const basins = new Uint8Array(nReefs);
+  const subW = new Uint8Array(nReefs);
+  const subV = new Uint8Array(nReefs);
+  const subS = new Uint8Array(nReefs);
+  const subF = new Uint8Array(nReefs);
+  const dhwSrc = new Uint8Array(nReefs);
+  const maxBleachPct = new Uint8Array(nReefs);
+  const countryIdxs = new Uint16Array(nReefs);
+
   for (let i = 0; i < nReefs; i++) {
-    const off = i * 16;
+    const off = i * recBytes;
     lats[i] = dv.getFloat32(off, true);
     lons[i] = dv.getFloat32(off + 4, true);
-    areas[i] = dv.getFloat32(off + 8, true);
+    obsCounts[i] = dv.getFloat32(off + 8, true);
     cellIdxs[i] = dv.getUint16(off + 12, true);
     risks[i] = dv.getUint8(off + 14);
     basins[i] = dv.getUint8(off + 15);
+    if (recBytes >= 24) {
+      subW[i] = dv.getUint8(off + 16);
+      subV[i] = dv.getUint8(off + 17);
+      subS[i] = dv.getUint8(off + 18);
+      subF[i] = dv.getUint8(off + 19);
+      dhwSrc[i] = dv.getUint8(off + 20);
+      maxBleachPct[i] = dv.getUint8(off + 21);
+      countryIdxs[i] = dv.getUint16(off + 22, true);
+    } else {
+      subW[i] = 255;
+      subV[i] = 255;
+      subS[i] = 255;
+      subF[i] = 255;
+      dhwSrc[i] = 2;
+      maxBleachPct[i] = 255;
+      countryIdxs[i] = state.reefCountryIdx ? state.reefCountryIdx[i] : 65535;
+    }
   }
-  state.reefs = { count: nReefs, lats, lons, areas, cellIdxs, risks, basins };
+  state.reefs = {
+    count: nReefs,
+    recBytes,
+    lats,
+    lons,
+    obsCounts,
+    cellIdxs,
+    risks,
+    basins,
+    subW,
+    subV,
+    subS,
+    subF,
+    dhwSrc,
+    maxBleachPct,
+    countryIdxs,
+  };
+  state.reefCountryIdx = countryIdxs;
 
   setStatus('Initializing native 3D WebGL Globe & layered coral reef engine…');
   initOceanCanvas();
-  await initMapLibreGlobe(countriesGeo, coastGeo);
+  await initMapLibreGlobe(
+    countriesGeo,
+    coastGeo,
+    neReefsGeo || { type: 'FeatureCollection', features: [] }
+  );
   initUI();
   initCharts();
   updateYear(state.yearIdx, true);
@@ -427,7 +623,6 @@ async function loadAllData() {
   overlay.classList.add('fade-out');
   setTimeout(() => overlay.remove(), 450);
 
-  // Silently preload high-res ERA5 0.5-deg anomaly grid in background after instant startup
   if (state.era5Meta) {
     ensureEra5Layer('anom');
   }
@@ -436,7 +631,8 @@ async function loadAllData() {
 // Lazy-load high-resolution Copernicus ERA5 binary grid on demand
 async function ensureEra5Layer(modeKey) {
   if (!state.era5Meta) return;
-  const key = modeKey === 'uv' ? 'solar' : modeKey;
+  if (modeKey === 'uv') return; // Never use ERA5 solar to fabricate historical UV!
+  const key = modeKey;
   if (state.era5Grids[key] || state.era5Loading[key]) return;
   const fileMap = {
     anom: { url: './data/era5_anom_grid.bin', Ctor: Int8Array },
@@ -455,18 +651,18 @@ async function ensureEra5Layer(modeKey) {
     });
     state.era5Grids[key] = new spec.Ctor(buf);
     if (state.feedMode === 'historical') {
-      renderOceanCanvas(state.yearIdx);
+      renderOceanCanvas(state.yearIdx, true);
       updateLegends();
     }
   } catch (_e) {
-    // Stay on ERSSTv5 / NCEP fallback
+    // Stay on ERSST / fallback
   } finally {
     state.era5Loading[key] = false;
   }
 }
 
 // ============================================================================
-// Exact Web Mercator 2K Canvas Initialization (2048x1024 -> 4x finer SST/DHW/Solar/UV!)
+// Exact Web Mercator 2K Canvas Initialization (2048x1024)
 // ============================================================================
 function initOceanCanvas() {
   const W = 2048;
@@ -480,7 +676,6 @@ function initOceanCanvas() {
   oceanCtx = oceanCanvas.getContext('2d');
   oceanImgData = oceanCtx.createImageData(W, H);
 
-  // Precompute exact Web Mercator latitude (deg) for each pixel row 0..H-1
   mercRowLats = new Float32Array(H);
   for (let py = 0; py < H; py++) {
     const mercY = Math.PI * (1.0 - 2.0 * ((py + 0.5) / H));
@@ -488,39 +683,87 @@ function initOceanCanvas() {
   }
 }
 
-// Smooth coarse 12x24 live cloud grid with 3-pass periodic 3x3 Gaussian filter so Live Solar/UV has fluid weather fronts & ZERO sharp cracks!
-function buildSmoothedCloudField(rawGrid) {
-  if (!rawGrid || !state.rtMeta) return null;
-  const nLat = state.rtMeta.cloud_n_lat || 12;
-  const nLon = state.rtMeta.cloud_n_lon || 24;
-  let cur = new Float32Array(nLat * nLon);
-  for (let i = 0; i < cur.length; i++) cur[i] = rawGrid[i] * 0.01;
-  let nxt = new Float32Array(nLat * nLon);
-  for (let pass = 0; pass < 3; pass++) {
-    for (let r = 0; r < nLat; r++) {
-      const rUp = Math.max(0, r - 1);
-      const rDn = Math.min(nLat - 1, r + 1);
-      for (let c = 0; c < nLon; c++) {
-        const cL = (c - 1 + nLon) % nLon;
-        const cR = (c + 1) % nLon;
-        nxt[r * nLon + c] =
-          (cur[r * nLon + c] * 4.0 +
-            (cur[rUp * nLon + c] + cur[rDn * nLon + c] + cur[r * nLon + cL] + cur[r * nLon + cR]) * 2.0 +
-            (cur[rUp * nLon + cL] + cur[rUp * nLon + cR] + cur[rDn * nLon + cL] + cur[rDn * nLon + cR])) / 16.0;
-      }
-    }
-    const tmp = cur; cur = nxt; nxt = tmp;
+// ============================================================================
+// Reef Missing-Data-Aware Accessors
+// ============================================================================
+function getReefYearDhw(reefIdx, yearIdx, useLive = false) {
+  if (useLive && state.rtReefDhw) {
+    const raw = state.rtReefDhw[reefIdx];
+    return (raw == null || raw === 255) ? null : raw * 0.1;
   }
-  return cur;
+  const yr = state.meta.years[yearIdx];
+  const crwStart = state.meta.dhw_official_start_year ?? 2003;
+  if (state.reefCrwDhw && yr >= crwStart) {
+    const cOff = yr - crwStart;
+    if (cOff >= 0 && cOff < state.reefCrwDhwYears) {
+      const raw = state.reefCrwDhw[reefIdx * state.reefCrwDhwYears + cOff];
+      return (raw == null || raw === 255) ? null : raw * 0.1;
+    }
+  }
+  const nYears = state.meta.years.length;
+  const cid = state.reefs.cellIdxs[reefIdx];
+  const raw = state.reefCellDhw[cid * nYears + yearIdx];
+  return (raw == null || raw === 255) ? null : raw * 0.1;
+}
+
+function getReefYearAnom(reefIdx, yearIdx) {
+  const nYears = state.meta.years.length;
+  const cid = state.reefs.cellIdxs[reefIdx];
+  const raw = state.reefCellAnom[cid * nYears + yearIdx];
+  return (raw == null || raw === -128) ? null : raw * 0.04;
+}
+
+function getReefSamplingLabel(reefIdx, isRealtime) {
+  if (isRealtime && state.rtReefSampling) {
+    const s = state.rtReefSampling[reefIdx];
+    if (s === 0) return 'Exact 5 km';
+    if (s > 0 && s < 255) return `Coastal fallback (${s} km)`;
+    return 'No Data';
+  }
+  if (state.reefs && state.reefs.dhwSrc) {
+    const src = state.reefs.dhwSrc[reefIdx];
+    if (src === 0) return 'Exact 5 km';
+    if (src === 1) return 'Coastal fallback (≤15 km)';
+    return 'No Data / ERSST 2°';
+  }
+  return 'ERSST 2°';
 }
 
 // ============================================================================
 // Native MapLibre GL JS v5 3D Globe Initialization
 // ============================================================================
+function getDhwColorAndLabel(dhw) {
+  if (dhw == null || !Number.isFinite(Number(dhw))) {
+    return { col: '#94a3b8', label: 'No Data', bg: '#f1f5f9', fg: '#475569' };
+  }
+  const v = Number(dhw);
+  if (v >= 8.0) return { col: '#be123c', label: 'Alert 2+ (Severe)', bg: '#ffe4e8', fg: '#9f1239' };
+  if (v >= 4.0) return { col: '#e05a2b', label: 'Alert 1 (Bleaching)', bg: '#ffedd5', fg: '#c2410c' };
+  if (v >= 1.0) return { col: '#d99b06', label: 'Thermal Watch', bg: '#fef3c7', fg: '#b45309' };
+  return { col: '#0d9488', label: 'No Stress', bg: '#ccfbf1', fg: '#0f766e' };
+}
+
+function getSurveyColorAndLabel(survey) {
+  const pct = survey.percent_bleached;
+  if (pct != null && Number.isFinite(Number(pct))) {
+    const v = Number(pct);
+    if (v >= 50) return { col: '#be123c', label: `${v.toFixed(0)}% Bleached (Severe)` };
+    if (v >= 10) return { col: '#e05a2b', label: `${v.toFixed(0)}% Bleached (Moderate)` };
+    if (v >= 1) return { col: '#d97706', label: `${v.toFixed(0)}% Bleached (Low)` };
+    return { col: '#059669', label: '0% Bleached' };
+  }
+  const sev = survey.severity_code;
+  if (sev != null && Number.isFinite(Number(sev))) {
+    if (sev >= 3) return { col: '#be123c', label: 'Severe Bleaching' };
+    if (sev === 2) return { col: '#e05a2b', label: 'Moderate Bleaching' };
+    if (sev === 1) return { col: '#d97706', label: 'Low Bleaching' };
+    if (sev === 0) return { col: '#059669', label: 'No Bleaching' };
+  }
+  return { col: '#94a3b8', label: 'No Data' };
+}
+
 function buildReefsGeoJSON(yearIdx) {
-  const { count, lats, lons, areas, cellIdxs, risks, basins } = state.reefs;
-  const nYears = state.meta.years.length;
-  const dhwArr = state.reefCellDhw;
+  const { count, lats, lons, obsCounts, risks, basins } = state.reefs;
   const useLive5km = state.feedMode === 'realtime' && !!state.rtReefDhw;
   const filterBasinId = state.activeBasin === 'ALL' ? -1 : state.meta.basins.indexOf(state.activeBasin);
 
@@ -531,9 +774,9 @@ function buildReefsGeoJSON(yearIdx) {
         type: 'Feature',
         properties: {
           idx: i,
-          area: areas[i],
+          obs: obsCounts[i],
           rk: risks[i],
-          col: '#0d9488',
+          col: '#94a3b8',
           op: 0.92,
         },
         geometry: { type: 'Point', coordinates: [lons[i], lats[i]] },
@@ -546,24 +789,17 @@ function buildReefsGeoJSON(yearIdx) {
   for (let i = 0; i < count; i++) {
     let col;
     if (state.reefMode === 'live') {
-      const dhw = useLive5km ? state.rtReefDhw[i] * 0.1 : dhwArr[cellIdxs[i] * nYears + yearIdx] * 0.1;
-      col = dhw >= 8.0 ? '#be123c' : dhw >= 4.0 ? '#e05a2b' : dhw >= 1.0 ? '#d99b06' : '#0d9488';
+      const dhw = getReefYearDhw(i, yearIdx, useLive5km);
+      col = getDhwColorAndLabel(dhw).col;
     } else {
-      const rk = risks[i];
-      col = rk >= 80 ? '#be123c' : rk >= 65 ? '#e05a2b' : rk >= 45 ? '#d97706' : rk >= 25 ? '#0074b2' : '#0d9488';
+      const tier = getRiskTier(risks[i]);
+      col = TIER_COLORS[tier] || '#94a3b8';
     }
     const p = feats[i].properties;
     p.col = col;
     p.op = (filterBasinId < 0 || basins[i] === filterBasinId) ? 0.94 : 0.10;
   }
   return reefGeoJSON;
-}
-
-function getDhwColorAndLabel(dhw) {
-  if (dhw >= 8.0) return { col: '#be123c', label: 'Alert 2+ (Severe)', bg: '#ffe4e8', fg: '#9f1239' };
-  if (dhw >= 4.0) return { col: '#e05a2b', label: 'Alert 1 (Bleaching)', bg: '#ffedd5', fg: '#c2410c' };
-  if (dhw >= 1.0) return { col: '#d99b06', label: 'Thermal Watch', bg: '#fef3c7', fg: '#b45309' };
-  return { col: '#0d9488', label: 'No Stress', bg: '#ccfbf1', fg: '#0f766e' };
 }
 
 function buildStationsGeoJSON(yearIdx) {
@@ -573,7 +809,7 @@ function buildStationsGeoJSON(yearIdx) {
       type: 'FeatureCollection',
       features: state.stations.map((s) => ({
         type: 'Feature',
-        properties: { id: s.id, name: s.name, col: '#0d9488' },
+        properties: { id: s.id, name: s.name, col: '#94a3b8' },
         geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
       })),
     };
@@ -583,34 +819,87 @@ function buildStationsGeoJSON(yearIdx) {
     const s = state.stations[i];
     if (state.reefMode === 'live') {
       const rt = state.rtStations[String(s.id)];
-      const dhw = (isRt && rt && rt.sat_dhw != null) ? rt.sat_dhw : (s.peak_dhw[yearIdx] ?? 0);
+      const dhw = isRt
+        ? (rt && rt.sat_dhw != null ? rt.sat_dhw : null)
+        : (Array.isArray(s.peak_dhw) ? s.peak_dhw[yearIdx] : null);
       feats[i].properties.col = getDhwColorAndLabel(dhw).col;
     } else {
-      feats[i].properties.col = TIER_COLORS[s.risk_tier] || '#0074b2';
+      const tier = s.risk_score == null ? 'NoData' : safeTierClass(s.risk_tier);
+      feats[i].properties.col = TIER_COLORS[tier] || '#94a3b8';
     }
   }
   return stationGeoJSON;
 }
 
-function buildCoralWatchGeoJSON() {
+function buildBleachingSurveysGeoJSON() {
   return {
     type: 'FeatureCollection',
-    features: state.coralwatch.map((s, idx) => {
-      const sc = s.avg_score ?? 3.5;
-      const col = sc <= 2.5 ? '#be123c' : sc < 3.5 ? '#d97706' : '#059669';
-      return {
-        type: 'Feature',
-        properties: { cwIdx: idx, col, site: s.site_name, score: sc },
-        geometry: { type: 'Point', coordinates: [s.lon, s.lat] },
-      };
-    }),
+    features: state.bleachingSurveys
+      .filter((s) => s && Number.isFinite(Number(s.lat)) && Number.isFinite(Number(s.lon)))
+      .map((s, idx) => {
+        const { col } = getSurveyColorAndLabel(s);
+        return {
+          type: 'Feature',
+          properties: { svIdx: idx, col, site: s.site_name || 'Survey Site' },
+          geometry: { type: 'Point', coordinates: [Number(s.lon), Number(s.lat)] },
+        };
+      }),
   };
 }
 
-function initMapLibreGlobe(countriesGeo, coastGeo) {
+function getArcgisApiKey() {
+  const cfg = (typeof window !== 'undefined' && window.GRM_CONFIG) ? window.GRM_CONFIG : null;
+  return (cfg && typeof cfg.arcgisApiKey === 'string') ? cfg.arcgisApiKey.trim() : '';
+}
+
+function usesAuthenticatedArcgisImagery() {
+  return getArcgisApiKey().length > 0;
+}
+
+function updateImageryAttribution() {
+  const el = document.getElementById('attrib-imagery');
+  if (!el) return;
+  if (usesAuthenticatedArcgisImagery()) {
+    el.innerHTML = 'Imagery: Powered by Esri (Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community)';
+  } else {
+    el.innerHTML = 'Imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener noreferrer">Sentinel-2 cloudless</a> by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024) &amp; NASA GIBS (ESDIS)';
+  }
+}
+
+function updateSatelliteZoomNote() {
+  const noteEl = document.getElementById('satellite-zoom-note');
+  if (!noteEl || !map) return;
+  // Authenticated Esri World Imagery is native up to z17; EOX Sentinel-2 Cloudless 2024 is 10 m native (z14)
+  const show = !usesAuthenticatedArcgisImagery() && state.baseMap === 'satellite' && map.getZoom() > 14.1;
+  noteEl.classList.toggle('hidden', !show);
+}
+
+function initMapLibreGlobe(countriesGeo, coastGeo, neReefsGeo) {
   return new Promise((resolve) => {
     // Pre-paint ocean canvas before map creates WebGL texture
     renderOceanCanvas(state.yearIdx, false);
+    const arcgisKey = getArcgisApiKey();
+    const useEsriAuth = arcgisKey.length > 0;
+    const satelliteSource = useEsriAuth
+      ? {
+          type: 'raster',
+          tiles: [
+            `https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token=${encodeURIComponent(arcgisKey)}`,
+          ],
+          tileSize: 256,
+          maxzoom: 17,
+          attribution: 'Powered by Esri | Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        }
+      : {
+          type: 'raster',
+          tiles: [
+            'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/g/{z}/{y}/{x}.jpg',
+          ],
+          tileSize: 256,
+          maxzoom: 14,
+          attribution: 'Sentinel-2 cloudless - https://s2maps.eu by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2024)',
+        };
+    updateImageryAttribution();
 
     map = new maplibregl.Map({
       container: 'globe-map',
@@ -622,7 +911,7 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
       bearing: 0,
       antialias: true,
       renderWorldCopies: false,
-      attributionControl: false,
+      attributionControl: true,
       style: {
         version: 8,
         projection: { type: 'globe' },
@@ -636,14 +925,16 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
           'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 0.85, 5, 0.55, 7, 0],
         },
         sources: {
-          'esri-satellite': {
+          'nasa-gibs-base': {
             type: 'raster',
             tiles: [
-              'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+              'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpeg',
             ],
             tileSize: 256,
-            maxzoom: 17,
+            maxzoom: 8,
+            attribution: 'NASA GIBS Blue Marble (ESDIS, Public Domain)',
           },
+          'satellite-imagery': satelliteSource,
           'ocean-canvas': {
             type: 'canvas',
             canvas: 'ocean-data-canvas',
@@ -663,6 +954,10 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
             type: 'geojson',
             data: coastGeo,
           },
+          'ne-reefs-geo': {
+            type: 'geojson',
+            data: neReefsGeo,
+          },
           'daynight-geo': {
             type: 'geojson',
             data: buildNightHemisphereGeoJSON(getSolarDate()),
@@ -675,9 +970,9 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
             type: 'geojson',
             data: buildStationsGeoJSON(state.yearIdx),
           },
-          'coralwatch-geo': {
+          'bleaching-surveys-geo': {
             type: 'geojson',
-            data: buildCoralWatchGeoJSON(),
+            data: buildBleachingSurveysGeoJSON(),
           },
           'beacon-geo': {
             type: 'geojson',
@@ -691,11 +986,19 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
             type: 'background',
             paint: { 'background-color': '#d7e7f2' },
           },
-          // 2. Full-Earth Esri World Imagery Satellite tiles (available seamlessly z0..z17!)
+          // 2a. NASA GIBS Blue Marble Next Generation base layer (Public Domain, 500 m native z8)
+          {
+            id: 'satellite-base-gibs',
+            type: 'raster',
+            source: 'nasa-gibs-base',
+            layout: { visibility: 'none' },
+            paint: { 'raster-opacity': 1.0 },
+          },
+          // 2b. Primary Satellite Layer: Authenticated Esri World Imagery (when ARCGIS_API_KEY configured) or EOX Sentinel-2 Cloudless 2024 (10 m native)
           {
             id: 'satellite-base',
             type: 'raster',
-            source: 'esri-satellite',
+            source: 'satellite-imagery',
             layout: { visibility: 'none' },
             paint: { 'raster-opacity': 1.0 },
           },
@@ -710,7 +1013,7 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
               'raster-fade-duration': 0,
             },
           },
-          // 4. Clean Environmental Land Polygons (visible in Atlas mode; translucent on Solar/UV; hidden in Satellite mode)
+          // 4. Clean Environmental Land Polygons
           {
             id: 'land-fill',
             type: 'fill',
@@ -720,7 +1023,7 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
               'fill-opacity': 1.0,
             },
           },
-          // 5. Crisp Vector Country Borders & 50m Charcoal Coastlines (auto-fade on high-zoom Satellite!)
+          // 5. Crisp Vector Country Borders & 50m Charcoal Coastlines
           {
             id: 'country-borders',
             type: 'line',
@@ -741,6 +1044,17 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
               'line-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.82, 7.5, 0.78, 10, 0.18],
             },
           },
+          // 6. Natural Earth 10m Coral Reef Cartographic Ridges (Public Domain, subtle teal/cerulean below dots)
+          {
+            id: 'ne-reefs-line',
+            type: 'line',
+            source: 'ne-reefs-geo',
+            paint: {
+              'line-color': '#0d9488',
+              'line-width': ['interpolate', ['linear'], ['zoom'], 1, 0.9, 5, 1.7, 10, 2.5],
+              'line-opacity': ['interpolate', ['linear'], ['zoom'], 1, 0.35, 5, 0.52, 10, 0.68],
+            },
+          },
           // 7. Optional Real-Time Astronomical Day / Night Terminator
           {
             id: 'daynight-twilight',
@@ -758,7 +1072,7 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
             layout: { visibility: 'none' },
             paint: { 'fill-color': '#05152b', 'fill-opacity': 0.36 },
           },
-          // 8. ALL 18,420 Clickable Coral Reef Dots (ALWAYS ON TOP — never overwritten!)
+          // 8. Clickable GCBD Coral Reef Sites (ALWAYS ON TOP)
           {
             id: 'reefs-layer',
             type: 'circle',
@@ -792,17 +1106,17 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
               'circle-opacity': 0.96,
             },
           },
-          // 10. 125 Live CoralWatch Diver Bleaching Surveys (distinct bright ring)
+          // 10. CC0 GCBD Field Bleaching Surveys (distinct dark ring)
           {
-            id: 'coralwatch-layer',
+            id: 'bleaching-surveys-layer',
             type: 'circle',
-            source: 'coralwatch-geo',
+            source: 'bleaching-surveys-geo',
             paint: {
-              'circle-radius': ['interpolate', ['linear'], ['zoom'], 1.5, 4.2, 5, 6.0, 9, 7.5],
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 1.5, 4.0, 5, 5.8, 9, 7.2],
               'circle-color': ['get', 'col'],
               'circle-stroke-color': '#011b37',
-              'circle-stroke-width': 2.2,
-              'circle-opacity': 0.98,
+              'circle-stroke-width': 2.0,
+              'circle-opacity': 0.96,
             },
           },
           // 11. Selection Highlight Ring
@@ -826,6 +1140,8 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
       setupMapInteractions();
       map.on('render', updateCountryLabels);
       map.on('moveend', updateCountryLabels);
+      map.on('zoom', updateSatelliteZoomNote);
+      updateSatelliteZoomNote();
       requestAnimationFrame(animateLoop);
       resolve();
     });
@@ -833,57 +1149,62 @@ function initMapLibreGlobe(countriesGeo, coastGeo) {
 }
 
 // ============================================================================
-// Dynamic Ocean / Solar / UV Web Mercator 2K Canvas Renderer (Smooth Hermite Interpolation!)
+// Dynamic Ocean / Solar / UV Web Mercator 2K Canvas Renderer
 // ============================================================================
-function sampleLiveCloud(latDeg, lonDeg) {
-  const g = state.rtCloudSmooth;
-  if (!g || !state.rtMeta) return 0.30;
-  const nLat = state.rtMeta.cloud_n_lat || 12;
-  const nLon = state.rtMeta.cloud_n_lon || 24;
-  // g_lats: +78 -> -78; g_lons: -172.5 -> +172.5 (15 deg periodic wrap)
-  let fi = ((78.0 - latDeg) / 156.0) * (nLat - 1);
-  fi = Math.max(0, Math.min(nLat - 1.0001, fi));
-  let fj = ((lonDeg + 172.5) / 360.0) * nLon;
-  if (fj < 0) fj += nLon;
-  else if (fj >= nLon) fj -= nLon;
-
-  const i0 = fi | 0;
-  const i1 = i0 + 1 < nLat ? i0 + 1 : i0;
-  const j0 = (fj | 0) % nLon;
-  const j1 = (j0 + 1) % nLon;
-  // Smoothstep cubic Hermite weights eliminate cell-boundary creases completely!
-  const ty = fi - i0;
-  const tx = fj - (fj | 0);
-  const wy = ty * ty * (3.0 - 2.0 * ty);
-  const wx = tx * tx * (3.0 - 2.0 * tx);
-  const cc = g[i0 * nLon + j0] * (1 - wx) * (1 - wy) + g[i0 * nLon + j1] * wx * (1 - wy) +
-             g[i1 * nLon + j0] * (1 - wx) * wy       + g[i1 * nLon + j1] * wx * wy;
-  return Math.max(0, Math.min(1, cc));
+function setLayerAvailabilityBanner(msg) {
+  const el = document.getElementById('layer-availability-banner');
+  if (!el) return;
+  if (msg) {
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  } else {
+    el.textContent = '';
+    el.classList.add('hidden');
+  }
 }
 
 function flushCanvasToMapLibre() {
   if (!map) return;
-  const src = map.getSource('ocean-canvas');
-  if (!src) return;
-  if (typeof src.play === 'function') {
-    src.play();
-    map.once('render', () => {
-      if (typeof src.pause === 'function') src.pause();
-    });
-  }
-  map.triggerRepaint();
+  if (canvasFlushRaf !== null) return;
+  canvasFlushRaf = requestAnimationFrame(() => {
+    canvasFlushRaf = null;
+    if (!map) return;
+    const src = map.getSource('ocean-canvas');
+    if (!src) return;
+    if (typeof src.play === 'function') {
+      src.play();
+      map.once('render', () => {
+        if (typeof src.pause === 'function') src.pause();
+      });
+    }
+    map.triggerRepaint();
+  });
+}
+
+function scheduleOceanRender(yearIdx) {
+  pendingOceanYearIdx = yearIdx;
+  if (oceanRenderRaf !== null) return;
+  oceanRenderRaf = requestAnimationFrame(() => {
+    oceanRenderRaf = null;
+    if (pendingOceanYearIdx !== null) {
+      const idx = pendingOceanYearIdx;
+      pendingOceanYearIdx = null;
+      renderOceanCanvas(idx, true);
+    }
+  });
 }
 
 function syncLandFillVisibility() {
   if (!map || !map.getLayer('land-fill')) return;
   const isSolar = state.oceanMode === 'solar' || state.oceanMode === 'solar_cumul' || state.oceanMode === 'uv';
   if (state.baseMap === 'satellite') {
+    map.setLayoutProperty('satellite-base-gibs', 'visibility', 'visible');
     map.setLayoutProperty('satellite-base', 'visibility', 'visible');
     map.setLayoutProperty('land-fill', 'visibility', 'none');
-    // Fade out coarse 50m black coastline polygons cleanly at z >= 7.5 so real sub-meter satellite island coasts shine!
     map.setPaintProperty('coastlines-line', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 1, 0.72, 6, 0.50, 8.2, 0.0]);
     map.setPaintProperty('country-borders', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 1, 0.45, 7, 0.35, 9.5, 0.0]);
   } else {
+    map.setLayoutProperty('satellite-base-gibs', 'visibility', 'none');
     map.setLayoutProperty('satellite-base', 'visibility', 'none');
     map.setLayoutProperty('land-fill', 'visibility', 'visible');
     map.setPaintProperty('land-fill', 'fill-opacity', isSolar ? 0.20 : 1.0);
@@ -891,6 +1212,15 @@ function syncLandFillVisibility() {
     map.setPaintProperty('country-borders', 'line-opacity', ['interpolate', ['linear'], ['zoom'], 1, 0.48, 8, 0.44, 12, 0.20]);
   }
   map.setPaintProperty('ocean-data-layer', 'raster-opacity', state.oceanOpacity);
+  updateSatelliteZoomNote();
+}
+
+function clearOceanCanvasTransparent(upload) {
+  oceanCtx.clearRect(0, 0, oceanCanvas.width, oceanCanvas.height);
+  if (upload) {
+    syncLandFillVisibility();
+    flushCanvasToMapLibre();
+  }
 }
 
 function renderOceanCanvas(yearIdx, upload = true) {
@@ -902,43 +1232,109 @@ function renderOceanCanvas(yearIdx, upload = true) {
   const isRealtime = state.feedMode === 'realtime' && !!state.rtMeta;
   const mode = state.oceanMode;
   const isSolarLayer = mode === 'solar' || mode === 'solar_cumul' || mode === 'uv';
+  const yr = state.meta.years[yearIdx];
+  const eraStart = state.era5Meta?.start_year ?? 1940;
+  const eraEnd = state.era5Meta?.end_year ?? 2026;
 
-  // --- CASE A: Real-Time Instantaneous Solar Irradiance (W/m^2) or UV Index ---
+  // --- HONESTY GUARDS (GRM-12): Never draw fabricated historical UV or pre-1940 solar ---
+  if (!isRealtime && mode === 'uv') {
+    setLayerAvailabilityBanner(
+      'Historical UV Index unavailable — ERA5 broadband solar irradiance cannot derive UV Index reliably. Switch to Live Satellite mode for Open-Meteo 24-hour hourly UV forecasts.'
+    );
+    clearOceanCanvasTransparent(upload);
+    return;
+  }
+
+  if (!isRealtime && mode === 'solar' && yr < eraStart) {
+    setLayerAvailabilityBanner(
+      `Historical Solar Irradiance unavailable before ${eraStart} (ECMWF ERA5 coverage: ${eraStart}–${eraEnd}). Scrub timeline to ${eraStart}+ or switch to Live Satellite.`
+    );
+    clearOceanCanvasTransparent(upload);
+    return;
+  }
+
+  // --- CASE A: Real-Time Open-Meteo 24-Hour Hourly Solar (W/m²) or UV Index Grid ---
   if (isRealtime && (mode === 'solar' || mode === 'uv')) {
-    const d = getSolarDate();
-    const { lat: sLat, lon: sLon } = getSubsolarLatLon(d);
-    const sLatRad = degToRad(sLat);
-    const sLonRad = degToRad(sLon);
-    const sinSLat = Math.sin(sLatRad);
-    const cosSLat = Math.cos(sLatRad);
+    const hourlyGrid = mode === 'uv' ? state.rtHourlyUv : state.rtHourlyWm2;
+    if (!hourlyGrid || !state.rtMeta) {
+      setLayerAvailabilityBanner(
+        `Live Open-Meteo 24-hour hourly ${mode === 'uv' ? 'UV Index' : 'Solar Irradiance'} grid unavailable in current snapshot.`
+      );
+      clearOceanCanvasTransparent(upload);
+      return;
+    }
+    setLayerAvailabilityBanner(null);
+
+    const rm = state.rtMeta;
+    const nHours = rm.hourly_grid_n_hours ?? 24;
+    const nLat = rm.hourly_grid_n_lat ?? 18;
+    const nLon = rm.hourly_grid_n_lon ?? 36;
+    const latNorth = rm.hourly_lat_north ?? 80.0;
+    const latSouth = rm.hourly_lat_south ?? -80.0;
+    const lonWest = rm.hourly_lon_west ?? -175.0;
+    const latStep = (latNorth - latSouth) / Math.max(1, nLat - 1);
+    const lonStep = 360.0 / nLon;
+    const scale = mode === 'uv' ? (rm.hourly_uv_scale ?? 0.1) : (rm.hourly_wm2_scale ?? 5.0);
     const lut = mode === 'uv' ? LUT_UV : LUT_SOLAR;
     const maxVal = mode === 'uv' ? 13.0 : 1050.0;
     const invRange = 255.0 / maxVal;
+    const invLatStep = 1.0 / latStep;
+    const invLonStep = 1.0 / lonStep;
+
+    const d = getSolarDate();
+    const hourIdx = Math.max(0, Math.min(nHours - 1, d.getUTCHours()));
+    const offset = hourIdx * nLat * nLon;
 
     for (let py = 0; py < H; py++) {
       const lat = mercRowLats[py];
-      const latRad = degToRad(lat);
-      const sinLat = Math.sin(latRad);
-      const cosLat = Math.cos(latRad);
-      const ozoneBoost = 1.0 + 0.14 * Math.cos(latRad * 2.0);
+      if (lat > latNorth || lat < latSouth) {
+        const rowOff = py * W * 4;
+        for (let px = 0; px < W; px++) {
+          data[rowOff + px * 4 + 3] = 0;
+        }
+        continue;
+      }
+      let fi = (latNorth - lat) * invLatStep;
+      if (fi < 0) fi = 0;
+      else if (fi > nLat - 1.0001) fi = nLat - 1.0001;
+      const i0 = fi | 0;
+      const i1 = i0 + 1 < nLat ? i0 + 1 : i0;
+      const wy = fi - i0;
+      const wy0 = 1.0 - wy;
+      const row0 = offset + i0 * nLon;
+      const row1 = offset + i1 * nLon;
+
       for (let px = 0; px < W; px++) {
         const lon = -180.0 + ((px + 0.5) / W) * 360.0;
-        const cosZ = sinLat * sinSLat + cosLat * cosSLat * Math.cos(degToRad(lon) - sLonRad);
-        let val = 0.0;
-        if (cosZ > 0.0) {
-          const clearSky = 1361.0 * cosZ * Math.pow(0.76, Math.pow(Math.max(cosZ, 0.05), -0.678));
-          const cc = sampleLiveCloud(lat, lon);
-          // Smooth, natural cloud transmittance (no artificial jagged creases!)
-          const cloudTrans = 1.0 - 0.50 * Math.pow(cc, 1.75);
-          val = mode === 'solar'
-            ? clearSky * cloudTrans
-            : 12.6 * Math.pow(cosZ, 1.32) * ozoneBoost * (1.0 - 0.46 * Math.pow(cc, 1.75));
-        }
-        let ci = Math.round(val * invRange);
-        if (ci < 0) ci = 0; else if (ci > 255) ci = 255;
-        const c3 = ci * 3;
+        let fj = (lon - lonWest) * invLonStep;
+        if (fj < 0) fj += nLon;
+        else if (fj >= nLon) fj -= nLon;
+        const j0 = (fj | 0) % nLon;
+        const j1 = (j0 + 1) % nLon;
+        const wx = fj - (fj | 0);
+        const wx0 = 1.0 - wx;
+
+        const v00 = hourlyGrid[row0 + j0];
+        const v01 = hourlyGrid[row0 + j1];
+        const v10 = hourlyGrid[row1 + j0];
+        const v11 = hourlyGrid[row1 + j1];
+
+        let sum = 0.0, wsum = 0.0;
+        if (v00 !== 255) { const w = wx0 * wy0; sum += v00 * w; wsum += w; }
+        if (v01 !== 255) { const w = wx  * wy0; sum += v01 * w; wsum += w; }
+        if (v10 !== 255) { const w = wx0 * wy;  sum += v10 * w; wsum += w; }
+        if (v11 !== 255) { const w = wx  * wy;  sum += v11 * w; wsum += w; }
+
         const idx4 = (py * W + px) * 4;
-        data[idx4] = lut[c3]; data[idx4 + 1] = lut[c3 + 1]; data[idx4 + 2] = lut[c3 + 2]; data[idx4 + 3] = 255;
+        if (wsum === 0.0) {
+          data[idx4] = 0; data[idx4 + 1] = 0; data[idx4 + 2] = 0; data[idx4 + 3] = 0;
+        } else {
+          const val = (sum / wsum) * scale;
+          let ci = Math.round(val * invRange);
+          if (ci < 0) ci = 0; else if (ci > 255) ci = 255;
+          const c3 = ci * 3;
+          data[idx4] = lut[c3]; data[idx4 + 1] = lut[c3 + 1]; data[idx4 + 2] = lut[c3 + 2]; data[idx4 + 3] = 255;
+        }
       }
     }
     oceanCtx.putImageData(oceanImgData, 0, 0);
@@ -946,16 +1342,18 @@ function renderOceanCanvas(yearIdx, upload = true) {
     return;
   }
 
-  // Choose active grid: Live 0.25-deg NOAA CRW -> ERA5 0.5/0.25-deg -> ERSSTv5 / NCEP 2-deg
+  setLayerAvailabilityBanner(null);
+
+  // Choose active grid: Live 0.25-deg NOAA CRW -> ERA5 0.5/0.25-deg -> ERSSTv6 2-deg
   let grid, nLat, nLon, latNorth, latStep, lonWest, lonStep, lut, minVal, maxVal, scale, valOffset, offset, sentinel;
   let handled = false;
 
   if (isRealtime && !isSolarLayer && state.rtSstGrid) {
     nLat = state.rtMeta.grid_n_lat; // 720
     nLon = state.rtMeta.grid_n_lon; // 1440
-    latNorth = 90.0 - (90.0 / nLat);
+    latNorth = state.rtMeta.lat_north ?? (90.0 - (90.0 / nLat));
     latStep = 180.0 / nLat;
-    lonWest = -180.0 + (180.0 / nLon);
+    lonWest = state.rtMeta.lon_west ?? (-180.0 + (180.0 / nLon));
     lonStep = 360.0 / nLon;
     offset = 0;
     if (mode === 'anom') {
@@ -972,9 +1370,8 @@ function renderOceanCanvas(yearIdx, upload = true) {
   }
 
   if (!handled && !isRealtime && state.era5Meta) {
-    const yr = state.meta.years[yearIdx];
-    const eraKey = mode === 'uv' ? 'solar' : mode;
-    if (eraKey === 'solar_cumul' || (yr >= state.era5Meta.start_year && yr <= state.era5Meta.end_year)) {
+    const eraKey = mode;
+    if (eraKey === 'solar_cumul' || (yr >= eraStart && yr <= eraEnd)) {
       if (!state.era5Grids[eraKey]) {
         ensureEra5Layer(eraKey);
       } else {
@@ -982,20 +1379,19 @@ function renderOceanCanvas(yearIdx, upload = true) {
         const isCumul = mode === 'solar_cumul';
         nLat = isCumul ? em.cumul_n_lat : em.grid_n_lat;
         nLon = isCumul ? em.cumul_n_lon : em.grid_n_lon;
-        latNorth = 90.0 - (90.0 / nLat);
+        // Exact ERA5 grid-cell center coordinates (fixes 0.125° shift!)
+        latNorth = isCumul ? (em.cumul_lat_north ?? 89.875) : (em.lat_north ?? 89.875);
+        lonWest = isCumul ? (em.cumul_lon_west ?? -179.875) : (em.lon_west ?? -179.875);
         latStep = 180.0 / nLat;
-        lonWest = -180.0 + (180.0 / nLon);
         lonStep = 360.0 / nLon;
         const eIdx = Math.max(0, Math.min(em.years.length - 1, yr - em.start_year));
         grid = state.era5Grids[eraKey];
         if (isCumul) {
           lut = LUT_SOLAR; minVal = 60.0; maxVal = 225.0;
-          scale = em.cumul_scale; valOffset = 0; offset = 0; sentinel = -99999;
-        } else if (mode === 'solar' || mode === 'uv') {
-          lut = mode === 'uv' ? LUT_UV : LUT_SOLAR;
-          minVal = mode === 'uv' ? 0.5 : 50.0; maxVal = mode === 'uv' ? 13.0 : 300.0;
-          scale = mode === 'uv' ? (em.solar_scale / 21.5) : em.solar_scale;
-          valOffset = 0; offset = eIdx * nLat * nLon; sentinel = -99999;
+          scale = em.cumul_scale; valOffset = 0; offset = 0; sentinel = 65535;
+        } else if (mode === 'solar') {
+          lut = LUT_SOLAR; minVal = 50.0; maxVal = 300.0;
+          scale = em.solar_scale; valOffset = 0; offset = eIdx * nLat * nLon; sentinel = 255;
         } else if (mode === 'dhw') {
           lut = LUT_DHW; minVal = 0.0; maxVal = 16.0;
           scale = em.dhw_scale; valOffset = 0; offset = eIdx * nLat * nLon; sentinel = 255;
@@ -1019,16 +1415,17 @@ function renderOceanCanvas(yearIdx, upload = true) {
     lonWest = -180.0;
     lonStep = 2.0;
     const stride = nLat * nLon;
-    if (mode === 'solar_cumul' && state.solarCumulGrid) {
+    if (mode === 'solar_cumul' && state.solarCumulGrid && state.solarMeta) {
       grid = state.solarCumulGrid; lut = LUT_SOLAR; minVal = 55.0; maxVal = 205.0;
-      scale = state.solarMeta.cumul_scale; valOffset = 0; offset = 0; sentinel = -99999;
-    } else if ((mode === 'solar' || mode === 'uv') && state.solarWm2Grid && state.solarMeta) {
-      const yr = state.meta.years[yearIdx];
+      scale = state.solarMeta.cumul_scale; valOffset = 0; offset = 0; sentinel = 65535;
+    } else if (mode === 'solar' && state.solarWm2Grid && state.solarMeta) {
       const sIdx = Math.max(0, Math.min(state.solarMeta.years.length - 1, yr - state.solarMeta.start_year));
-      grid = state.solarWm2Grid; lut = mode === 'uv' ? LUT_UV : LUT_SOLAR;
-      minVal = mode === 'uv' ? 0.5 : 50.0; maxVal = mode === 'uv' ? 13.0 : 300.0;
-      scale = mode === 'uv' ? (state.solarMeta.wm2_scale / 21.5) : state.solarMeta.wm2_scale;
-      valOffset = 0; offset = sIdx * stride; sentinel = -99999;
+      grid = state.solarWm2Grid; lut = LUT_SOLAR; minVal = 50.0; maxVal = 300.0;
+      scale = state.solarMeta.wm2_scale; valOffset = 0; offset = sIdx * stride; sentinel = 255;
+    } else if (mode === 'solar' || mode === 'solar_cumul') {
+      // Waiting for ERA5 solar grid to stream
+      clearOceanCanvasTransparent(upload);
+      return;
     } else if (mode === 'dhw') {
       grid = state.dhwGrid; lut = LUT_DHW; minVal = 0.0; maxVal = 16.0;
       scale = 0.1; valOffset = 0; offset = yearIdx * stride; sentinel = 255;
@@ -1052,7 +1449,6 @@ function renderOceanCanvas(yearIdx, upload = true) {
     else if (fi > nLat - 1.0001) fi = nLat - 1.0001;
     const i0 = fi | 0;
     const i1 = i0 + 1 < nLat ? i0 + 1 : i0;
-    // Smooth cubic Hermite weights eliminate coarse grid-cell blockiness on SST, DHW, Solar & UV!
     const ty = fi - i0;
     const wy = ty * ty * (3.0 - 2.0 * ty);
     const wy0 = 1.0 - wy;
@@ -1083,7 +1479,6 @@ function renderOceanCanvas(yearIdx, upload = true) {
 
       const idx4 = (py * W + px) * 4;
       if (wsum === 0.0) {
-        // Transparent over land so Satellite Earth shines through cleanly when Base Map = Satellite!
         data[idx4] = 222; data[idx4 + 1] = 236; data[idx4 + 2] = 245; data[idx4 + 3] = 0;
       } else {
         const rawVal = (sum / wsum) * scale + valOffset;
@@ -1111,41 +1506,83 @@ function updateReefColors(yearIdx) {
     const src = map.getSource('reefs-geo');
     if (src) src.setData(buildReefsGeoJSON(yearIdx));
   }
-  // Keep 214 Named Regions synchronized with the same Bleaching vs Risk Index color logic!
   const stSrc = map.getSource('stations-geo');
   if (stSrc) stSrc.setData(buildStationsGeoJSON(yearIdx));
+}
+
+function updateInspectorActiveBleach() {
+  const station = state.selectedStation;
+  const actEl = document.getElementById('insp-active-bleach');
+  if (!station || !actEl) return;
+  const isRt = state.feedMode === 'realtime' && !!state.rtMeta;
+  const rtSt0 = state.rtStations[String(station.id)];
+  let activeDhw = null;
+  if (station.isIndividualReef) {
+    activeDhw = getReefYearDhw(station.reefIdx, state.yearIdx, isRt && !!state.rtReefDhw);
+  } else if (isRt) {
+    activeDhw = (rtSt0 && rtSt0.sat_dhw != null) ? rtSt0.sat_dhw : null;
+  } else {
+    activeDhw = Array.isArray(station.peak_dhw) ? station.peak_dhw[state.yearIdx] : null;
+  }
+  const dhwStyle = getDhwColorAndLabel(activeDhw);
+  const prefix = isRt ? 'Now' : String(state.meta.years[state.yearIdx]);
+  actEl.textContent = activeDhw != null
+    ? `${prefix}: ${dhwStyle.label} (${activeDhw.toFixed(1)} DHW)`
+    : `${prefix}: No Data`;
+  actEl.style.background = dhwStyle.bg;
+  actEl.style.color = dhwStyle.fg;
+  actEl.style.borderColor = dhwStyle.col;
 }
 
 function updateYear(yearIdx, forceCharts = false) {
   state.yearIdx = Math.max(0, Math.min(state.meta.years.length - 1, yearIdx));
   const yr = state.meta.years[state.yearIdx];
 
-  renderOceanCanvas(state.yearIdx, true);
+  scheduleOceanRender(state.yearIdx);
   updateReefColors(state.yearIdx);
   updateLegends();
+  updateInspectorActiveBleach();
 
-  const fmtSigned = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}°C`;
   const isRt = state.feedMode === 'realtime' && !!state.rtMeta;
   const ts = state.globalTs;
   const gAnom = isRt ? state.rtMeta.global_ssta : ts.global_ocean_anom[state.yearIdx];
   const rAnom = isRt ? state.rtMeta.reef_ssta : ts.reef_mean_anom[state.yearIdx];
   const rSst = isRt ? state.rtMeta.reef_sst : ts.reef_mean_sst[state.yearIdx];
   const bleachPct = isRt ? state.rtMeta.reef_bleach_alert1_pct : ts.pct_any_bleach[state.yearIdx];
+  const crwStart = state.meta.dhw_official_start_year ?? 2003;
+  const basePeriod = state.meta.baseline_period || `${state.meta.start_year}-1900`;
+  const ersstVer = state.meta.ersst_version || 'ERSSTv6';
 
-  document.getElementById('kpi-year').textContent = isRt ? 'LIVE' : (yr === 2026 ? '2026*' : String(yr));
+  const yrLbl = document.getElementById('kpi-year-label');
+  if (yrLbl) yrLbl.textContent = isRt ? 'Live Snapshot' : 'Active Year';
+  const gAnomLbl = document.getElementById('kpi-global-anom-label');
+  if (gAnomLbl) gAnomLbl.textContent = isRt ? 'Global ΔT (vs 1985–93)' : `Global ΔT (vs ${basePeriod})`;
+  const rAnomLbl = document.getElementById('kpi-reef-anom-label');
+  if (rAnomLbl) rAnomLbl.textContent = isRt ? 'Reef ΔT (vs 1985–93)' : `Reef ΔT (vs ${basePeriod})`;
+  const bLbl = document.getElementById('kpi-bleach-label');
+  if (bLbl) {
+    bLbl.textContent = isRt
+      ? 'Reef Zone Bleaching (CRW 5 km)'
+      : (yr >= crwStart ? 'Reef Zone Bleaching (CRW 5 km)' : `Reef Stress Proxy (${ersstVer} 2°)`);
+  }
+
+  document.getElementById('kpi-year').textContent = isRt
+    ? 'LIVE'
+    : (yr === state.meta.end_year && state.meta.last_month && !state.meta.last_month.endsWith('-12') ? `${yr}*` : String(yr));
+
   const elGA = document.getElementById('kpi-global-anom');
-  elGA.textContent = fmtSigned(gAnom);
-  elGA.style.color = gAnom >= 0.6 ? '#be123c' : gAnom >= 0.2 ? '#c2410c' : '#0074b2';
+  elGA.textContent = fmtSigned(gAnom, 2, '°C');
+  elGA.style.color = gAnom == null ? '#64748b' : gAnom >= 0.6 ? '#be123c' : gAnom >= 0.2 ? '#c2410c' : '#0074b2';
 
-  document.getElementById('kpi-reef-sst').textContent = `${rSst.toFixed(2)}°C`;
+  document.getElementById('kpi-reef-sst').textContent = fmtNum(rSst, 2, '°C');
 
   const elRA = document.getElementById('kpi-reef-anom');
-  elRA.textContent = fmtSigned(rAnom);
-  elRA.style.color = rAnom >= 0.6 ? '#be123c' : rAnom >= 0.2 ? '#c2410c' : '#0074b2';
+  elRA.textContent = fmtSigned(rAnom, 2, '°C');
+  elRA.style.color = rAnom == null ? '#64748b' : rAnom >= 0.6 ? '#be123c' : rAnom >= 0.2 ? '#c2410c' : '#0074b2';
 
   const elBP = document.getElementById('kpi-bleach-pct');
-  elBP.textContent = `${bleachPct.toFixed(1)}%`;
-  elBP.style.color = bleachPct >= 50 ? '#be123c' : bleachPct >= 20 ? '#d9571e' : '#0d9488';
+  elBP.textContent = fmtNum(bleachPct, 1, '%');
+  elBP.style.color = bleachPct == null ? '#64748b' : bleachPct >= 50 ? '#be123c' : bleachPct >= 20 ? '#d9571e' : '#0d9488';
 
   document.getElementById('year-slider').value = String(yr);
   document.getElementById('slider-year-label').textContent = String(yr);
@@ -1182,6 +1619,10 @@ function updateSunPosition() {
 // ============================================================================
 // Floating Arial Country Labels (with Spherical Front-Hemisphere Culling)
 // ============================================================================
+function getCountryAreaKm2(c) {
+  return Number(c.reef_zone_area_km2 ?? c.reef_area_km2 ?? 0);
+}
+
 function initCountryLabels() {
   const container = document.getElementById('country-labels-layer');
   if (!container || !state.countriesData) return;
@@ -1192,7 +1633,8 @@ function initCountryLabels() {
     el.className = `country-label${c.reef_sites > 0 ? ' has-reefs' : ''}`;
     el.textContent = c.name;
     if (c.reef_sites > 0) {
-      el.title = `${c.name}: ${Math.round(c.reef_area_km2).toLocaleString()} km² coral reefs · Click for government protection & risk`;
+      const areaKm2 = getCountryAreaKm2(c);
+      el.title = `${c.name}: ${Math.round(areaKm2).toLocaleString()} km² reef zones (${c.reef_sites} sites) · Click for government protection & risk`;
       el.addEventListener('click', (e) => {
         e.stopPropagation();
         selectCountry(c);
@@ -1224,23 +1666,21 @@ function updateCountryLabels() {
   const bounds = map.getBounds();
   const maxRank = z < 2.3 ? 2 : z < 3.4 ? 3 : z < 5.0 ? 5 : 9;
   const minReefArea = z < 2.3 ? 2500 : z < 3.4 ? 450 : 0;
-  // Hide country labels when zoomed into individual reef crests
   const tooClose = z > 9.2;
 
   for (let i = 0; i < countryLabelItems.length; i++) {
     const item = countryLabelItems[i];
     const { c, el, ux, uy, uz } = item;
     if (tooClose) { el.style.display = 'none'; continue; }
-    const isImportantReef = c.reef_area_km2 >= minReefArea && c.reef_sites > 0;
+    const isImportantReef = getCountryAreaKm2(c) >= minReefArea && c.reef_sites > 0;
     if (c.label_rank > maxRank && !isImportantReef) { el.style.display = 'none'; continue; }
 
-    // Front-hemisphere visibility check (globe mode) + strict viewport bounds check (regional mode)
     const dot = ux * cx + uy * cy + uz * cz;
     if (dot < 0.26) { el.style.display = 'none'; continue; }
     if (z >= 4.5 && !bounds.contains([c.lon, c.lat])) { el.style.display = 'none'; continue; }
 
     const pt = map.project([c.lon, c.lat]);
-    if (!pt || pt.x < 12 || pt.x > w - 12 || pt.y < 68 || pt.y > h - 98) {
+    if (!pt || pt.x < 12 || pt.x > w - 12 || pt.y < 68 || pt.y > h - 125) {
       el.style.display = 'none';
       continue;
     }
@@ -1252,7 +1692,7 @@ function updateCountryLabels() {
 }
 
 // ============================================================================
-// Map Interactions (Hover & Click across 18,420 Reefs, 214 Regions, CoralWatch & 5m Habitats!)
+// Map Interactions (Hover & Click across Reefs, 214 Regions & Field Surveys)
 // ============================================================================
 function flyToLatLon(lat, lon, zoom = 4.6) {
   if (!map) return;
@@ -1261,17 +1701,15 @@ function flyToLatLon(lat, lon, zoom = 4.6) {
 
 function setupMapInteractions() {
   const tooltip = document.getElementById('hover-tooltip');
-  const interactiveLayers = ['coralwatch-layer', 'stations-layer', 'reefs-layer'];
+  const interactiveLayers = ['bleaching-surveys-layer', 'stations-layer', 'reefs-layer'];
 
-  // Generous 20x20 px hit-box search picking the closest visible point so dots are effortless to hover & click!
   function queryNearestFeature(pt) {
     const pad = 10;
     const bbox = [[pt.x - pad, pt.y - pad], [pt.x + pad, pt.y + pad]];
     const feats = map.queryRenderedFeatures(bbox, { layers: interactiveLayers });
     if (!feats.length) return null;
 
-    // Slight priority bonus for diver surveys & named stations when directly overlapping a reef dot
-    const priorityBonus = { 'coralwatch-layer': 3.5, 'stations-layer': 2.0, 'reefs-layer': 0.0 };
+    const priorityBonus = { 'bleaching-surveys-layer': 3.5, 'stations-layer': 2.0, 'reefs-layer': 0.0 };
     let best = null;
     let bestScore = Infinity;
     for (let i = 0; i < feats.length; i++) {
@@ -1302,76 +1740,84 @@ function setupMapInteractions() {
     const yr = state.meta.years[state.yearIdx];
     const isRt = state.feedMode === 'realtime' && !!state.rtMeta;
 
-    if (layerId === 'coralwatch-layer') {
-      const s = state.coralwatch[f.properties.cwIdx];
+    if (layerId === 'bleaching-surveys-layer') {
+      const s = state.bleachingSurveys[f.properties.svIdx];
       if (!s) return;
-      const scCol = s.avg_score <= 2.5 ? '#be123c' : s.avg_score < 3.5 ? '#d97706' : '#059669';
+      const { col, label } = getSurveyColorAndLabel(s);
+      const depthRow = s.depth_m != null && Number.isFinite(Number(s.depth_m))
+        ? `<span class="tt-k">Depth</span><span class="tt-v">${escapeHtml(Number(s.depth_m).toFixed(1))} m</span>`
+        : '';
+      const srcRow = s.data_source
+        ? `<span class="tt-k">Source</span><span class="tt-v">${escapeHtml(s.data_source)}</span>`
+        : '';
       tooltip.innerHTML = `
-        <div class="tt-title">CoralWatch Diver Survey</div>
-        <div class="tt-sub">${s.site_name} · ${s.date}</div>
+        <div class="tt-title">GCBD Field Bleaching Survey</div>
+        <div class="tt-sub">${escapeHtml(s.site_name || 'Survey Site')}${s.country ? ` · ${escapeHtml(s.country)}` : ''}${s.date ? ` · ${escapeHtml(s.date)}` : ''}</div>
         <div class="tt-grid">
-          <span class="tt-k">Health Chart Score</span><span class="tt-v" style="color:${scCol}">${s.avg_score.toFixed(1)} / 6.0</span>
-          <span class="tt-k">Corals Surveyed</span><span class="tt-v">${s.coral_count}</span>
-          ${s.water_temp_c != null ? `<span class="tt-k">In-Situ Water Temp</span><span class="tt-v">${s.water_temp_c}°C</span>` : ''}
+          <span class="tt-k">Bleaching</span><span class="tt-v" style="color:${col}">${escapeHtml(label)}</span>
+          ${depthRow}
+          ${srcRow}
         </div>
       `;
     } else if (layerId === 'stations-layer') {
       const st = state.stations.find((x) => x.id === f.properties.id);
       if (!st) return;
-      const anom = st.ann_anom[state.yearIdx];
-      const dhw = st.peak_dhw[state.yearIdx];
+      const anom = Array.isArray(st.ann_anom) ? st.ann_anom[state.yearIdx] : null;
+      const dhw = Array.isArray(st.peak_dhw) ? st.peak_dhw[state.yearIdx] : null;
       const rtSt = state.rtStations[String(st.id)];
+      const tier = st.risk_score == null ? 'NoData' : safeTierClass(st.risk_tier);
+      const tierCol = TIER_COLORS[tier] || '#94a3b8';
+      const riskTxt = st.risk_score != null
+        ? `${Number(st.risk_score).toFixed(1)} (${getTierDisplayLabel(tier)})`
+        : 'No Data';
       const rowsHtml = (isRt && rtSt)
         ? `
-          <span class="tt-k">Live 5km SST</span><span class="tt-v">${rtSt.sat_sst != null ? rtSt.sat_sst.toFixed(1) + '°C' : '—'}</span>
-          <span class="tt-k">Live 5km DHW</span><span class="tt-v">${rtSt.sat_dhw != null ? rtSt.sat_dhw.toFixed(1) : '0.0'} °C-wks</span>
-          <span class="tt-k">Solar / UV Now</span><span class="tt-v">${rtSt.live_wm2 != null ? Math.round(rtSt.live_wm2) + ' W/m²' : '—'} · UV ${rtSt.live_uv != null ? rtSt.live_uv.toFixed(1) : '—'}</span>
-          <span class="tt-k">Risk Score</span><span class="tt-v" style="color:${TIER_COLORS[st.risk_tier]}">${st.risk_score} (${st.risk_tier})</span>
+          <span class="tt-k">Live 5km SST</span><span class="tt-v">${escapeHtml(fmtNum(rtSt.sat_sst, 1, '°C'))}</span>
+          <span class="tt-k">Live 5km DHW</span><span class="tt-v">${escapeHtml(rtSt.sat_dhw != null ? `${Number(rtSt.sat_dhw).toFixed(1)} °C-wks` : 'No Data')}</span>
+          <span class="tt-k">Solar / UV Now</span><span class="tt-v">${escapeHtml(rtSt.live_wm2 != null ? `${Math.round(rtSt.live_wm2)} W/m²` : 'No Data')} · UV ${escapeHtml(rtSt.live_uv != null ? Number(rtSt.live_uv).toFixed(1) : 'No Data')}</span>
+          <span class="tt-k">Custom Score</span><span class="tt-v" style="color:${tierCol}">${escapeHtml(riskTxt)}</span>
         `
         : `
-          <span class="tt-k">${yr} SST ΔT</span><span class="tt-v">${anom >= 0 ? '+' : ''}${anom.toFixed(2)}°C</span>
-          <span class="tt-k">${yr} Peak DHW</span><span class="tt-v">${dhw.toFixed(1)} °C-wks</span>
-          <span class="tt-k">Risk Score</span><span class="tt-v" style="color:${TIER_COLORS[st.risk_tier]}">${st.risk_score} (${st.risk_tier})</span>
+          <span class="tt-k">${escapeHtml(yr)} SST ΔT</span><span class="tt-v">${escapeHtml(fmtSigned(anom, 2, '°C'))}</span>
+          <span class="tt-k">${escapeHtml(yr)} Peak DHW</span><span class="tt-v">${escapeHtml(dhw != null ? `${Number(dhw).toFixed(1)} °C-wks` : 'No Data')}</span>
+          <span class="tt-k">Custom Score</span><span class="tt-v" style="color:${tierCol}">${escapeHtml(riskTxt)}</span>
         `;
       tooltip.innerHTML = `
-        <div class="tt-title">${st.name}</div>
-        <div class="tt-sub">${st.basin} · Click to inspect</div>
+        <div class="tt-title">${escapeHtml(st.name)}</div>
+        <div class="tt-sub">${escapeHtml(st.basin)} · Click to inspect</div>
         <div class="tt-grid">${rowsHtml}</div>
       `;
     } else if (layerId === 'reefs-layer') {
       const i = f.properties.idx;
-      const { areas, cellIdxs, risks, basins } = state.reefs;
-      const nYears = state.meta.years.length;
-      const cid = cellIdxs[i];
-      const anom = state.reefCellAnom[cid * nYears + state.yearIdx] * 0.04;
-      const dhw = (isRt && state.rtReefDhw) ? state.rtReefDhw[i] * 0.1 : state.reefCellDhw[cid * nYears + state.yearIdx] * 0.1;
+      const { obsCounts, risks, basins, maxBleachPct } = state.reefs;
+      const anom = getReefYearAnom(i, state.yearIdx);
+      const dhw = getReefYearDhw(i, state.yearIdx, isRt && !!state.rtReefDhw);
       const rk = risks[i];
-      const tier = rk >= 80 ? 'Critical' : rk >= 65 ? 'Severe' : rk >= 45 ? 'High' : rk >= 25 ? 'Moderate' : 'Low';
+      const tier = getRiskTier(rk);
+      const tierCol = TIER_COLORS[tier] || '#94a3b8';
       const countryObj = getCountryForReefIndex(i);
-      tooltip.innerHTML = `
-        <div class="tt-title">${countryObj ? `${countryObj.name} Coral Reef #${i + 1}` : `Coral Reef #${i + 1}`}</div>
-        <div class="tt-sub">${state.meta.basins[basins[i]]} · ${areas[i].toFixed(1)} km² · Click to inspect</div>
-        <div class="tt-grid">
-          <span class="tt-k">${isRt ? 'Live 5km DHW' : yr + ' Peak DHW'}</span><span class="tt-v">${dhw.toFixed(1)} °C-wks</span>
-          <span class="tt-k">${yr} SST ΔT</span><span class="tt-v">${anom >= 0 ? '+' : ''}${anom.toFixed(2)}°C</span>
-          <span class="tt-k">Risk Score</span><span class="tt-v" style="color:${TIER_COLORS[tier]}">${rk} (${tier})</span>
-        </div>
-      `;
-    } else if (layerId === 'aca-habitats-fill') {
-      const cls = f.properties.class_name || 'Coral Habitat';
-      const a = f.properties.area_sqkm;
-      const areaTxt = typeof a === 'number'
-        ? (a >= 0.01 ? `${a.toFixed(2)} km²` : `${Math.round(a * 1e6).toLocaleString()} m²`)
+      const prov = getReefSamplingLabel(i, isRt);
+      const obsVal = obsCounts[i];
+      const obsTxt = Number.isFinite(obsVal) && obsVal > 0 ? `${Math.round(obsVal)} obs` : 'GCBD site';
+      const bleachRow = (maxBleachPct && maxBleachPct[i] !== 255)
+        ? `<span class="tt-k">Max Observed Bleaching</span><span class="tt-v">${escapeHtml(maxBleachPct[i])}%</span>`
         : '';
       tooltip.innerHTML = `
-        <div class="tt-title">${cls}</div>
-        <div class="tt-sub">5m Allen Coral Atlas${areaTxt ? ' · ' + areaTxt : ''}</div>
+        <div class="tt-title">${escapeHtml(countryObj ? `${countryObj.name} Coral Reef #${i + 1}` : `Coral Reef #${i + 1}`)}</div>
+        <div class="tt-sub">${escapeHtml(state.meta.basins[basins[i]] || 'Ocean')} · ${escapeHtml(obsTxt)} · Click to inspect</div>
+        <div class="tt-grid">
+          <span class="tt-k">${escapeHtml(isRt ? 'Live 5km DHW' : `${yr} Peak DHW`)}</span><span class="tt-v">${escapeHtml(dhw != null ? `${dhw.toFixed(1)} °C-wks` : 'No Data')}</span>
+          <span class="tt-k">DHW Provenance</span><span class="tt-v">${escapeHtml(prov)}</span>
+          <span class="tt-k">${escapeHtml(yr)} Cell SST ΔT</span><span class="tt-v">${escapeHtml(fmtSigned(anom, 2, '°C'))}</span>
+          ${bleachRow}
+          <span class="tt-k">Custom Score</span><span class="tt-v" style="color:${tierCol}">${escapeHtml(rk === 255 ? 'No Data' : `${rk} (${getTierDisplayLabel(tier)})`)}</span>
+        </div>
       `;
     }
 
     const pt = e.originalEvent;
-    tooltip.style.left = `${Math.min(window.innerWidth - 235, pt.clientX + 16)}px`;
-    tooltip.style.top = `${Math.min(window.innerHeight - 145, pt.clientY + 14)}px`;
+    tooltip.style.left = `${Math.min(window.innerWidth - 250, pt.clientX + 16)}px`;
+    tooltip.style.top = `${Math.min(window.innerHeight - 165, pt.clientY + 14)}px`;
     tooltip.classList.remove('hidden');
   });
 
@@ -1380,9 +1826,9 @@ function setupMapInteractions() {
   map.on('click', (e) => {
     const f = queryNearestFeature(e.point);
     if (!f) return;
-    if (f.layer.id === 'coralwatch-layer') {
-      const s = state.coralwatch[f.properties.cwIdx];
-      if (s) selectCoralWatchSurvey(s);
+    if (f.layer.id === 'bleaching-surveys-layer') {
+      const s = state.bleachingSurveys[f.properties.svIdx];
+      if (s) selectBleachingSurvey(s);
     } else if (f.layer.id === 'stations-layer') {
       const st = state.stations.find((x) => x.id === f.properties.id);
       if (st) selectStation(st, true);
@@ -1393,7 +1839,7 @@ function setupMapInteractions() {
 }
 
 // ============================================================================
-// Station, Individual Reef, Diver Survey & Country Selection
+// Station, Individual Reef, Field Survey & Country Selection
 // ============================================================================
 function setBeacon(lat, lon) {
   if (!map) return;
@@ -1416,46 +1862,50 @@ function getCountryForReefIndex(reefIdx) {
 function findNearestCountry(lat, lon) {
   if (!state.countriesData) return null;
   if (state.reefs && state.reefCountryIdx) {
-    let bestD2 = 4.0, bestReef = -1;
+    let bestKm = 220.0, bestReef = -1;
     const { count, lats, lons } = state.reefs;
     for (let i = 0; i < count; i++) {
-      const d2 = (lats[i] - lat) ** 2 + (lons[i] - lon) ** 2;
-      if (d2 < bestD2) { bestD2 = d2; bestReef = i; }
+      const dKm = haversineKm(lat, lon, lats[i], lons[i]);
+      if (dKm < bestKm) { bestKm = dKm; bestReef = i; }
     }
     if (bestReef >= 0) {
       const c = getCountryForReefIndex(bestReef);
       if (c) return c;
     }
   }
-  let best = null, bestD2 = 999999;
+  let best = null, bestKm = Infinity;
   for (const c of state.countriesData.countries) {
     if (!c.reef_sites) continue;
-    const d2 = ((c.reef_lat ?? c.lat) - lat) ** 2 + ((c.reef_lon ?? c.lon) - lon) ** 2;
-    if (d2 < bestD2) { bestD2 = d2; best = c; }
+    const dKm = haversineKm(lat, lon, c.reef_lat ?? c.lat, c.reef_lon ?? c.lon);
+    if (dKm < bestKm) { bestKm = dKm; best = c; }
   }
   return best;
 }
 
 function findNearestStation(lat, lon) {
-  let best = state.stations[0], bestD2 = 999999;
+  let best = null, bestKm = Infinity;
   for (const s of state.stations) {
-    const d2 = (s.lat - lat) ** 2 + (s.lon - lon) ** 2;
-    if (d2 < bestD2) { bestD2 = d2; best = s; }
+    const dKm = haversineKm(lat, lon, s.lat, s.lon);
+    if (dKm < bestKm) { bestKm = dKm; best = s; }
   }
-  return best;
+  return best ? { station: best, distKm: bestKm } : { station: null, distKm: null };
 }
 
-function populateGovAndCoralWatch(lat, lon, countryObj) {
+function populateGovAndBleachingSurveys(lat, lon, countryObj) {
   const govCard = document.getElementById('insp-gov-card');
   if (countryObj && countryObj.gov) {
     govCard.classList.remove('hidden');
     document.getElementById('insp-gov-country').textContent = `${countryObj.name} · Coral Reef Protection`;
-    document.getElementById('insp-gov-agency').textContent = countryObj.gov.agency;
-    document.getElementById('insp-gov-program').textContent = countryObj.gov.program;
+    document.getElementById('insp-gov-agency').textContent = countryObj.gov.agency || '—';
+    document.getElementById('insp-gov-program').textContent = countryObj.gov.program || '—';
     const links = [];
-    if (countryObj.gov.url) links.push(`<a class="gov-link-btn" href="${countryObj.gov.url}" target="_blank" rel="noopener">Official Agency Website ↗</a>`);
-    if (countryObj.gov.policy_url && countryObj.gov.policy_url !== countryObj.gov.url) {
-      links.push(`<a class="gov-link-btn" href="${countryObj.gov.policy_url}" target="_blank" rel="noopener">Conservation Program ↗</a>`);
+    const u1 = safeHref(countryObj.gov.url);
+    const u2 = safeHref(countryObj.gov.policy_url);
+    if (u1) {
+      links.push(`<a class="gov-link-btn" href="${escapeHtml(u1)}" target="_blank" rel="noopener noreferrer">Official Agency Website ↗</a>`);
+    }
+    if (u2 && u2 !== u1) {
+      links.push(`<a class="gov-link-btn" href="${escapeHtml(u2)}" target="_blank" rel="noopener noreferrer">Conservation Program ↗</a>`);
     }
     document.getElementById('insp-gov-links').innerHTML = links.join('');
   } else {
@@ -1463,25 +1913,31 @@ function populateGovAndCoralWatch(lat, lon, countryObj) {
   }
 
   const cwCard = document.getElementById('insp-cw-card');
-  if (state.coralwatch.length) {
-    const nearby = state.coralwatch
-      .map((s) => ({ s, distDeg: Math.hypot(s.lat - lat, s.lon - lon) }))
-      .filter((x) => x.distDeg <= 2.4)
-      .sort((a, b) => a.distDeg - b.distDeg)
+  if (state.bleachingSurveys.length) {
+    const nearby = state.bleachingSurveys
+      .map((s) => ({ s, distKm: haversineKm(lat, lon, Number(s.lat), Number(s.lon)) }))
+      .filter((x) => Number.isFinite(x.distKm) && x.distKm <= 250)
+      .sort((a, b) => a.distKm - b.distKm)
       .slice(0, 4);
     if (nearby.length) {
       cwCard.classList.remove('hidden');
       document.getElementById('insp-cw-body').innerHTML = nearby
-        .map(({ s }) => {
-          const scCol = s.avg_score <= 2.5 ? '#be123c' : s.avg_score < 3.5 ? '#d97706' : '#059669';
-          const types = Object.entries(s.coral_types || {}).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join(', ');
+        .map(({ s, distKm }) => {
+          const { col, label } = getSurveyColorAndLabel(s);
+          const metaParts = [
+            s.date || null,
+            s.depth_m != null && Number.isFinite(Number(s.depth_m)) ? `${Number(s.depth_m).toFixed(1)} m depth` : null,
+            s.data_source || null,
+            s.ecoregion || null,
+            `${Math.round(distKm)} km`,
+          ].filter(Boolean);
           return `
             <div class="cw-row">
               <div class="cw-row-top">
-                <span>${s.site_name}</span>
-                <span style="color:${scCol}">Score ${s.avg_score.toFixed(1)}/6</span>
+                <span>${escapeHtml(s.site_name || 'Reef Survey')}</span>
+                <span style="color:${col}">${escapeHtml(label)}</span>
               </div>
-              <div class="cw-row-sub">${s.date} · ${s.coral_count} corals${s.water_temp_c != null ? ` · ${s.water_temp_c}°C` : ''}${types ? ` · ${types}` : ''}</div>
+              <div class="cw-row-sub">${escapeHtml(metaParts.join(' · '))}</div>
             </div>`;
         })
         .join('');
@@ -1491,6 +1947,26 @@ function populateGovAndCoralWatch(lat, lon, countryObj) {
   } else {
     cwCard.classList.add('hidden');
   }
+}
+
+function renderSubscores(factors) {
+  document.getElementById('insp-subscores').innerHTML = factors
+    .map((f) => {
+      const hasVal = f.val != null && Number.isFinite(Number(f.val));
+      const clamped = hasVal ? Math.max(0, Math.min(100, Number(f.val))) : 0;
+      const valTxt = hasVal ? `${Math.round(clamped)}/100` : 'No Data';
+      return `
+        <div class="sub-row">
+          <div class="sub-row-head">
+            <span>${escapeHtml(f.label)}</span>
+            <strong style="color:#011b37">${escapeHtml(valTxt)}</strong>
+          </div>
+          <div class="sub-track">
+            <div class="sub-fill" style="width:${clamped.toFixed(1)}%; background:${hasVal ? f.color : '#94a3b8'}"></div>
+          </div>
+        </div>`;
+    })
+    .join('');
 }
 
 function selectStation(station, fly = true) {
@@ -1504,170 +1980,311 @@ function selectStation(station, fly = true) {
   }
 
   document.querySelectorAll('.station-row').forEach((row) => {
-    row.classList.toggle('selected', Number(row.dataset.id) === station.id);
+    row.classList.toggle('selected', !station.isIndividualReef && Number(row.dataset.id) === station.id);
   });
 
-  document.getElementById('insp-basin').textContent = station.basin;
-  document.getElementById('insp-name').textContent = station.name;
+  document.getElementById('insp-basin').textContent = station.basin || '—';
+  document.getElementById('insp-name').textContent = station.name || 'Reef Station';
   const latStr = `${Math.abs(station.lat).toFixed(2)}°${station.lat >= 0 ? 'N' : 'S'}`;
   const lonStr = `${Math.abs(station.lon).toFixed(2)}°${station.lon >= 0 ? 'E' : 'W'}`;
   document.getElementById('insp-coords').textContent = `${latStr}, ${lonStr}`;
 
-  const tierCol = TIER_COLORS[station.risk_tier] || '#0074b2';
-  document.getElementById('insp-risk-score').textContent = station.risk_score.toFixed(1);
+  const hasRisk = station.risk_score != null && Number.isFinite(Number(station.risk_score));
+  const tier = hasRisk ? safeTierClass(station.risk_tier || getRiskTier(station.risk_score)) : 'NoData';
+  const tierCol = TIER_COLORS[tier] || '#94a3b8';
+  document.getElementById('insp-risk-score').textContent = hasRisk ? Number(station.risk_score).toFixed(1) : '—';
   document.getElementById('insp-risk-dial').style.borderColor = tierCol;
   const tierEl = document.getElementById('insp-risk-tier');
-  tierEl.textContent = `10y: ${station.risk_tier} Risk`;
-  tierEl.className = `tier-badge tier-${station.risk_tier}`;
+  tierEl.textContent = hasRisk ? `${getTierDisplayLabel(tier)} Tier` : 'No Data';
+  tierEl.className = `tier-badge tier-${tier}`;
 
-  // Show exact active bleaching badge (matches the globe dot color in Bleaching mode!)
-  const isRt = state.feedMode === 'realtime' && !!state.rtMeta;
-  const rtSt0 = state.rtStations[String(station.id)];
-  const activeDhw = station.isIndividualReef
-    ? ((isRt && state.rtReefDhw) ? state.rtReefDhw[station.reefIdx] * 0.1 : (station.peak_dhw[state.yearIdx] ?? 0))
-    : ((isRt && rtSt0 && rtSt0.sat_dhw != null) ? rtSt0.sat_dhw : (station.peak_dhw[state.yearIdx] ?? 0));
-  const dhwStyle = getDhwColorAndLabel(activeDhw);
-  const actEl = document.getElementById('insp-active-bleach');
-  if (actEl) {
-    const prefix = isRt ? 'Now' : String(state.meta.years[state.yearIdx]);
-    actEl.textContent = `${prefix}: ${dhwStyle.label} (${activeDhw.toFixed(1)} DHW)`;
-    actEl.style.background = dhwStyle.bg;
-    actEl.style.color = dhwStyle.fg;
-    actEl.style.borderColor = dhwStyle.col;
+  updateInspectorActiveBleach();
+
+  const areaKm2 = station.reef_zone_area_km2 ?? station.nearby_reef_area_km2;
+  const siteCnt = station.gcbd_site_count ?? station.nearby_reef_sites;
+  document.getElementById('insp-rank').textContent = station.risk_rank != null
+    ? `Rank #${station.risk_rank} of ${state.stations.length} NOAA CRW virtual stations`
+    : 'NOAA CRW Regional Virtual Station';
+  const areaEl = document.getElementById('insp-area');
+  areaEl.textContent = areaKm2 != null
+    ? `${Math.round(areaKm2).toLocaleString()} km² NOAA 5 km reef zone${siteCnt != null ? ` (${Number(siteCnt).toLocaleString()} GCBD sites)` : ''}`
+    : 'Regional station aggregate';
+
+  const baseSst = station.base_sst_1850_1900 ?? station.base_sst_1854_1900;
+  document.getElementById('insp-base-sst').textContent = fmtNum(baseSst, 2, '°C');
+  document.getElementById('insp-recent-sst').textContent = fmtNum(station.recent_sst_10y, 2, '°C');
+
+  const elDt = document.getElementById('insp-delta-t');
+  elDt.textContent = fmtSigned(station.delta_t_recent, 2, '°C');
+  elDt.style.color = station.delta_t_recent == null ? '#64748b' : station.delta_t_recent >= 0.9 ? '#be123c' : '#c2410c';
+
+  const trendTxt = station.trend_decade_modern != null
+    ? `${fmtSigned(station.trend_decade_modern, 2, '')}${station.trend_se_decade != null ? ` ± ${Number(station.trend_se_decade).toFixed(2)}` : ''}°C/dec`
+    : 'No Data';
+  document.getElementById('insp-trend').textContent = trendTxt;
+
+  const mmmVal = station.mmm_noaa_official ?? station.mmm_crw_ref ?? station.mmm_crw_ersst_ref ?? station.mmm_preind;
+  const mmmLabelEl = document.getElementById('insp-mmm-label');
+  if (mmmLabelEl) {
+    mmmLabelEl.textContent = station.mmm_noaa_official != null ? 'NOAA Official MMM / Bleach' : 'CRW Ref MMM / Bleach';
   }
-  document.getElementById('insp-rank').textContent = `Rank #${station.risk_rank} of ${state.stations.length} global reef regions`;
-  document.getElementById('insp-area').textContent =
-    `${station.nearby_reef_area_km2.toLocaleString()} km² mapped reefs (${station.nearby_reef_sites} sites within 250 km)`;
+  document.getElementById('insp-mmm').textContent = mmmVal != null
+    ? `${Number(mmmVal).toFixed(1)}° / ${(Number(mmmVal) + 1).toFixed(1)}°C`
+    : 'No Data';
 
-  document.getElementById('insp-base-sst').textContent = `${station.base_sst_1854_1900.toFixed(2)}°C`;
-  document.getElementById('insp-recent-sst').textContent = `${station.recent_sst_10y.toFixed(2)}°C`;
-  document.getElementById('insp-delta-t').textContent = `+${station.delta_t_recent.toFixed(2)}°C`;
-  document.getElementById('insp-delta-t').style.color = station.delta_t_recent >= 0.9 ? '#be123c' : '#c2410c';
-  document.getElementById('insp-trend').textContent = `+${station.trend_decade_modern.toFixed(2)}°C/dec`;
-  document.getElementById('insp-mmm').textContent = `${station.mmm_preind.toFixed(1)}° / ${(station.mmm_preind + 1).toFixed(1)}°C`;
-  document.getElementById('insp-dhw').textContent = `${station.max_dhw_recent.toFixed(1)} DHW · ${station.alert1_freq_15y.toFixed(0)}% yrs`;
+  const dhwMaxTxt = station.max_dhw_recent != null ? `${Number(station.max_dhw_recent).toFixed(1)} DHW` : 'No Data';
+  const freqTxt = station.alert1_freq_15y != null ? `${Number(station.alert1_freq_15y).toFixed(0)}% yrs` : 'No Data';
+  document.getElementById('insp-dhw').textContent = `${dhwMaxTxt} · ${freqTxt}`;
 
   const solSt = state.solarStations[String(station.id)];
-  document.getElementById('insp-solar-mean').textContent = solSt ? `${solSt.mean_wm2_10y.toFixed(0)} W/m²` : '—';
-  document.getElementById('insp-solar-cumul').textContent = solSt ? `${solSt.cumul_mwh_1948_2026.toFixed(0)} MWh/m²` : '—';
+  const cumulVal = solSt ? (solSt.cumul_mwh ?? solSt.cumul_mwh_1948_2026) : null;
+  document.getElementById('insp-solar-mean').textContent =
+    solSt && solSt.mean_wm2_10y != null ? `${Number(solSt.mean_wm2_10y).toFixed(0)} W/m²` : 'No Data';
+  document.getElementById('insp-solar-cumul').textContent =
+    cumulVal != null ? `${Number(cumulVal).toFixed(0)} MWh/m²` : 'No Data';
 
   const rtSt = state.rtStations[String(station.id)];
   const liveCard = document.getElementById('insp-live-card');
   if (rtSt && state.rtMeta) {
     liveCard.classList.remove('hidden');
-    document.getElementById('insp-live-stamp').textContent = `Sat ${state.rtMeta.satellite_date}`;
-    const sTxt = rtSt.sat_sst != null ? `${rtSt.sat_sst.toFixed(1)}°C` : (rtSt.live_sst != null ? `${rtSt.live_sst.toFixed(1)}°C` : '—');
-    const aTxt = rtSt.sat_ssta != null ? ` (${rtSt.sat_ssta >= 0 ? '+' : ''}${rtSt.sat_ssta.toFixed(1)}°)` : '';
+    const satDate = state.rtMeta.satellite_date || state.rtMeta.satellite_observation_date || '—';
+    document.getElementById('insp-live-stamp').textContent = `Sat ${satDate}`;
+    const sstNum = rtSt.sat_sst ?? rtSt.live_sst;
+    const sTxt = sstNum != null ? `${Number(sstNum).toFixed(1)}°C` : 'No Data';
+    const aTxt = rtSt.sat_ssta != null ? ` (${fmtSigned(rtSt.sat_ssta, 1, '°')})` : '';
     document.getElementById('insp-rt-sst').textContent = `${sTxt}${aTxt}`;
-    document.getElementById('insp-rt-dhw').textContent = `${(rtSt.sat_dhw ?? 0).toFixed(1)} °C-wks`;
-    document.getElementById('insp-rt-wm2').textContent = rtSt.live_wm2 != null ? `${Math.round(rtSt.live_wm2)} W/m²` : '—';
-    const uvStr = rtSt.live_uv != null ? `UV ${rtSt.live_uv.toFixed(1)}` : 'UV —';
-    const ccStr = rtSt.live_cloud != null ? `${Math.round(rtSt.live_cloud)}% cld` : '';
+    document.getElementById('insp-rt-dhw').textContent = rtSt.sat_dhw != null
+      ? `${Number(rtSt.sat_dhw).toFixed(1)} °C-wks`
+      : 'No Data';
+    document.getElementById('insp-rt-wm2').textContent = rtSt.live_wm2 != null
+      ? `${Math.round(rtSt.live_wm2)} W/m²`
+      : 'No Data';
+    const uvStr = rtSt.live_uv != null ? `UV ${Number(rtSt.live_uv).toFixed(1)}` : 'UV No Data';
+    const ccStr = rtSt.live_cloud != null ? `${Math.round(rtSt.live_cloud)}% cld` : '—';
     document.getElementById('insp-rt-uv').textContent = `${uvStr} · ${ccStr}`;
   } else {
     liveCard.classList.add('hidden');
   }
 
-  const factors = [
+  renderSubscores([
     { label: 'Warming Burden (28%)', val: station.sub_warming, color: '#0074b2' },
     { label: 'Modern Warming Velocity (17%)', val: station.sub_velocity, color: '#d97706' },
     { label: 'Acute Bleaching Severity (30%)', val: station.sub_severity, color: '#e05a2b' },
     { label: 'Chronic Bleaching Frequency (25%)', val: station.sub_frequency, color: '#be123c' },
-  ];
-  document.getElementById('insp-subscores').innerHTML = factors
-    .map(
-      (f) => `
-      <div class="sub-row">
-        <div class="sub-row-head">
-          <span>${f.label}</span>
-          <strong style="color:#011b37">${f.val.toFixed(0)}/100</strong>
-        </div>
-        <div class="sub-track">
-          <div class="sub-fill" style="width:${f.val}%; background:${f.color}"></div>
-        </div>
-      </div>`
-    )
-    .join('');
+  ]);
 
   renderStationChart(station);
-  populateGovAndCoralWatch(station.lat, station.lon, findNearestCountry(station.lat, station.lon));
+  populateGovAndBleachingSurveys(station.lat, station.lon, findNearestCountry(station.lat, station.lon));
 }
 
 function selectReefDot(reefIdx, fly = true) {
-  const { lats, lons, areas, cellIdxs, risks, basins } = state.reefs;
-  const lat = lats[reefIdx], lon = lons[reefIdx], area = areas[reefIdx];
-  const cid = cellIdxs[reefIdx], rk = risks[reefIdx];
-  const basin = state.meta.basins[basins[reefIdx]];
-  const tier = rk >= 80 ? 'Critical' : rk >= 65 ? 'Severe' : rk >= 45 ? 'High' : rk >= 25 ? 'Moderate' : 'Low';
+  const {
+    lats, lons, obsCounts, cellIdxs, risks, basins,
+    subW, subV, subS, subF, maxBleachPct,
+  } = state.reefs;
+  const lat = lats[reefIdx];
+  const lon = lons[reefIdx];
+  const obsCount = obsCounts[reefIdx];
+  const cid = cellIdxs[reefIdx];
+  const rk = risks[reefIdx];
+  const hasRisk = rk !== 255;
+  const basin = state.meta.basins[basins[reefIdx]] || 'Ocean';
+  const tier = getRiskTier(rk);
   const nYears = state.meta.years.length;
 
-  const annAnom = [], peakDhw = [];
+  const annAnom = new Array(nYears);
+  const peakDhw = new Array(nYears);
   for (let y = 0; y < nYears; y++) {
-    annAnom.push(Number((state.reefCellAnom[cid * nYears + y] * 0.04).toFixed(2)));
-    peakDhw.push(Number((state.reefCellDhw[cid * nYears + y] * 0.1).toFixed(1)));
+    const a = getReefYearAnom(reefIdx, y);
+    const d = getReefYearDhw(reefIdx, y, false);
+    annAnom[y] = a != null ? Number(a.toFixed(2)) : null;
+    peakDhw[y] = d != null ? Number(d.toFixed(1)) : null;
   }
-  const recent10Anom = annAnom.slice(-10).reduce((a, b) => a + b, 0) / 10;
-  const maxDhw10 = Math.max(...peakDhw.slice(-10));
-  const alertFreq15 = (peakDhw.slice(-15).filter((v) => v >= 4.0).length / 15) * 100;
-  const nearSt = findNearestStation(lat, lon);
+
+  const recentDhw10 = peakDhw.slice(-10).filter((v) => v != null);
+  const maxDhw10 = recentDhw10.length ? Math.max(...recentDhw10) : null;
+  const recentDhw15 = peakDhw.slice(-15).filter((v) => v != null);
+  const alertFreq15 = recentDhw15.length
+    ? (recentDhw15.filter((v) => v >= 4.0).length / recentDhw15.length) * 100
+    : null;
+
+  // Use ONLY this reef's own cell stats (NEVER borrow nearest station telemetry!)
+  const cellStats = (state.reefCellStats && state.reefCellStats[cid]) ? state.reefCellStats[cid] : null;
+  const cellDistKm = (cellStats && cellStats.lat != null && cellStats.lon != null)
+    ? haversineKm(lat, lon, cellStats.lat, cellStats.lon)
+    : null;
+
+  const validAnom10 = annAnom.slice(-10).filter((v) => v != null);
+  const derivedDeltaT = validAnom10.length
+    ? validAnom10.reduce((a, b) => a + b, 0) / validAnom10.length
+    : null;
+
+  const { station: nearSt, distKm: nearDistKm } = findNearestStation(lat, lon);
   const countryObj = getCountryForReefIndex(reefIdx);
 
   const synthetic = {
-    id: nearSt ? nearSt.id : -1,
+    id: -1,
     isIndividualReef: true,
     reefIdx,
     name: countryObj ? `${countryObj.name} · Reef Site #${reefIdx + 1}` : `Coral Reef Site #${reefIdx + 1}`,
-    lat, lon, basin,
-    risk_score: rk,
+    lat,
+    lon,
+    basin,
+    risk_score: hasRisk ? rk : null,
     risk_tier: tier,
-    risk_rank: nearSt ? nearSt.risk_rank : 1,
-    nearby_reef_area_km2: Number(area.toFixed(2)),
-    nearby_reef_sites: 1,
-    base_sst_1854_1900: nearSt ? nearSt.base_sst_1854_1900 : 27.4,
-    recent_sst_10y: Number(((nearSt ? nearSt.base_sst_1854_1900 : 27.4) + recent10Anom).toFixed(2)),
-    delta_t_recent: Number(recent10Anom.toFixed(2)),
-    trend_decade_modern: nearSt ? nearSt.trend_decade_modern : 0.16,
-    mmm_preind: nearSt ? nearSt.mmm_preind : 28.8,
+    risk_rank: null,
+    base_sst_1850_1900: cellStats ? cellStats.base_sst_1850_1900 : null,
+    recent_sst_10y: cellStats ? cellStats.recent_sst_10y : null,
+    delta_t_recent: cellStats && cellStats.delta_t_recent != null ? cellStats.delta_t_recent : derivedDeltaT,
+    trend_decade_modern: cellStats ? cellStats.trend_decade_modern : null,
+    trend_se_decade: cellStats ? cellStats.trend_se_decade : null,
+    mmm_crw_ref: cellStats ? cellStats.mmm_crw_ref : null,
     max_dhw_recent: maxDhw10,
     alert1_freq_15y: alertFreq15,
-    sub_warming: Math.min(100, Math.max(0, (recent10Anom / 1.35) * 100)),
-    sub_velocity: nearSt ? nearSt.sub_velocity : 55,
-    sub_severity: Math.min(100, (maxDhw10 / 12.0) * 100),
-    sub_frequency: Math.min(100, (alertFreq15 / 55) * 100),
+    sub_warming: (subW && subW[reefIdx] !== 255) ? subW[reefIdx] : null,
+    sub_velocity: (subV && subV[reefIdx] !== 255) ? subV[reefIdx] : null,
+    sub_severity: (subS && subS[reefIdx] !== 255) ? subS[reefIdx] : null,
+    sub_frequency: (subF && subF[reefIdx] !== 255) ? subF[reefIdx] : null,
     ann_anom: annAnom,
     peak_dhw: peakDhw,
   };
 
-  selectStation(synthetic, false);
-  document.getElementById('insp-rank').textContent = `Mapped UNEP-WCMC Coral Reef (${area.toFixed(2)} km²)`;
-  document.getElementById('insp-area').textContent = nearSt ? `Nearest NOAA Region: ${nearSt.name}` : basin;
-  if (state.rtReefDhw) {
-    document.getElementById('insp-rt-dhw').textContent = `${(state.rtReefDhw[reefIdx] * 0.1).toFixed(1)} °C-wks (exact 5km)`;
+  state.selectedStation = synthetic;
+  document.body.classList.add('inspector-open');
+  document.getElementById('inspector-panel').classList.remove('hidden');
+  setBeacon(lat, lon);
+  document.querySelectorAll('.station-row.selected').forEach((r) => r.classList.remove('selected'));
+
+  document.getElementById('insp-basin').textContent = basin;
+  document.getElementById('insp-name').textContent = synthetic.name;
+  const latStr = `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'}`;
+  const lonStr = `${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
+  document.getElementById('insp-coords').textContent = `${latStr}, ${lonStr}`;
+
+  const tierCol = TIER_COLORS[tier] || '#94a3b8';
+  document.getElementById('insp-risk-score').textContent = hasRisk ? String(rk) : '—';
+  document.getElementById('insp-risk-dial').style.borderColor = tierCol;
+  const tierEl = document.getElementById('insp-risk-tier');
+  tierEl.textContent = hasRisk ? `${getTierDisplayLabel(tier)} Tier` : 'No Data';
+  tierEl.className = `tier-badge tier-${tier}`;
+
+  updateInspectorActiveBleach();
+
+  // Reef-specific GCBD provenance & cell distance
+  const obsPart = Number.isFinite(obsCount) && obsCount > 0
+    ? `${Math.round(obsCount).toLocaleString()} GCBD survey obs`
+    : 'GCBD reef site';
+  const bleachPart = (maxBleachPct && maxBleachPct[reefIdx] !== 255)
+    ? ` · Max ${maxBleachPct[reefIdx]}% bleached`
+    : '';
+  const cellPart = cellDistKm != null ? ` · ERSST cell ${Math.round(cellDistKm)} km` : '';
+  const histProv = getReefSamplingLabel(reefIdx, false);
+  document.getElementById('insp-rank').textContent = `${obsPart}${bleachPart}${cellPart} · DHW: ${histProv}`;
+
+  // Explicit nearest virtual station note with jump button (zero borrowed telemetry!)
+  const areaEl = document.getElementById('insp-area');
+  areaEl.innerHTML = '';
+  if (nearSt) {
+    const noteSpan = document.createElement('span');
+    noteSpan.textContent = `Nearest NOAA Virtual Station: ${nearSt.name} (${Math.round(nearDistKm)} km away — regional aggregate)`;
+    areaEl.appendChild(noteSpan);
+    const jumpBtn = document.createElement('button');
+    jumpBtn.type = 'button';
+    jumpBtn.className = 'jump-station-btn';
+    jumpBtn.textContent = `Open ${nearSt.name} →`;
+    jumpBtn.addEventListener('click', () => selectStation(nearSt, true));
+    areaEl.appendChild(document.createElement('br'));
+    areaEl.appendChild(jumpBtn);
+  } else {
+    areaEl.textContent = basin;
   }
-  populateGovAndCoralWatch(lat, lon, countryObj);
-  if (fly) flyToLatLon(lat, lon, Math.max(map.getZoom(), 9.8));
+
+  // Own cell metrics only (no borrowed station metrics!)
+  document.getElementById('insp-base-sst').textContent = fmtNum(synthetic.base_sst_1850_1900, 2, '°C');
+  document.getElementById('insp-recent-sst').textContent = fmtNum(synthetic.recent_sst_10y, 2, '°C');
+  const elDt = document.getElementById('insp-delta-t');
+  elDt.textContent = fmtSigned(synthetic.delta_t_recent, 2, '°C');
+  elDt.style.color = synthetic.delta_t_recent == null ? '#64748b' : synthetic.delta_t_recent >= 0.9 ? '#be123c' : '#c2410c';
+
+  document.getElementById('insp-trend').textContent = synthetic.trend_decade_modern != null
+    ? `${fmtSigned(synthetic.trend_decade_modern, 2, '')}${synthetic.trend_se_decade != null ? ` ± ${Number(synthetic.trend_se_decade).toFixed(2)}` : ''}°C/dec`
+    : 'No Data';
+
+  const mmmLabelEl = document.getElementById('insp-mmm-label');
+  if (mmmLabelEl) mmmLabelEl.textContent = 'CRW Ref MMM / Bleach';
+  document.getElementById('insp-mmm').textContent = synthetic.mmm_crw_ref != null
+    ? `${Number(synthetic.mmm_crw_ref).toFixed(1)}° / ${(Number(synthetic.mmm_crw_ref) + 1).toFixed(1)}°C`
+    : 'No Data';
+
+  const dhwMaxTxt = synthetic.max_dhw_recent != null ? `${synthetic.max_dhw_recent.toFixed(1)} DHW` : 'No Data';
+  const freqTxt = synthetic.alert1_freq_15y != null ? `${synthetic.alert1_freq_15y.toFixed(0)}% yrs` : 'No Data';
+  document.getElementById('insp-dhw').textContent = `${dhwMaxTxt} · ${freqTxt}`;
+  document.getElementById('insp-solar-mean').textContent = '— (station-level only)';
+  document.getElementById('insp-solar-cumul').textContent = '— (station-level only)';
+
+  // Live card: show ONLY reef's own 5km DHW + sampling provenance; never borrow station SST/Solar/UV!
+  const liveCard = document.getElementById('insp-live-card');
+  if (state.rtMeta) {
+    liveCard.classList.remove('hidden');
+    const satDate = state.rtMeta.satellite_date || state.rtMeta.satellite_observation_date || '—';
+    document.getElementById('insp-live-stamp').textContent = `Sat ${satDate}`;
+    const rtDhwVal = getReefYearDhw(reefIdx, state.yearIdx, true);
+    const rtProv = getReefSamplingLabel(reefIdx, true);
+    document.getElementById('insp-rt-sst').textContent = '— (station-level only)';
+    document.getElementById('insp-rt-dhw').textContent = rtDhwVal != null
+      ? `${rtDhwVal.toFixed(1)} °C-wks (${rtProv})`
+      : 'No Data';
+    document.getElementById('insp-rt-wm2').textContent = '— (station-level only)';
+    document.getElementById('insp-rt-uv').textContent = '— (station-level only)';
+  } else {
+    liveCard.classList.add('hidden');
+  }
+
+  renderSubscores([
+    { label: 'Warming Burden (28%)', val: synthetic.sub_warming, color: '#0074b2' },
+    { label: 'Modern Warming Velocity (17%)', val: synthetic.sub_velocity, color: '#d97706' },
+    { label: 'Acute Bleaching Severity (30%)', val: synthetic.sub_severity, color: '#e05a2b' },
+    { label: 'Chronic Bleaching Frequency (25%)', val: synthetic.sub_frequency, color: '#be123c' },
+  ]);
+
+  renderStationChart(synthetic);
+  populateGovAndBleachingSurveys(lat, lon, countryObj);
+  if (fly) flyToLatLon(lat, lon, Math.max(map.getZoom(), 9.2));
 }
 
-function selectCoralWatchSurvey(survey) {
-  const nearSt = findNearestStation(survey.lat, survey.lon);
-  const countryObj = findNearestCountry(survey.lat, survey.lon);
+function selectBleachingSurvey(survey) {
+  const lat = Number(survey.lat);
+  const lon = Number(survey.lon);
+  const { station: nearSt, distKm } = findNearestStation(lat, lon);
+  const countryObj = findNearestCountry(lat, lon);
   if (nearSt) selectStation(nearSt, false);
-  document.getElementById('insp-name').textContent = survey.site_name;
-  document.getElementById('insp-basin').textContent = `CoralWatch Diver Survey · ${survey.date}`;
-  populateGovAndCoralWatch(survey.lat, survey.lon, countryObj);
-  setBeacon(survey.lat, survey.lon);
-  flyToLatLon(survey.lat, survey.lon, Math.max(map.getZoom(), 10.2));
+  document.getElementById('insp-name').textContent = survey.site_name || 'Field Survey Site';
+  const { label } = getSurveyColorAndLabel(survey);
+  document.getElementById('insp-basin').textContent =
+    `GCBD Field Survey · ${survey.date || 'Date N/A'} · ${label}`;
+  if (nearSt) {
+    document.getElementById('insp-area').textContent =
+      `Telemetry from nearest NOAA Virtual Station: ${nearSt.name} (${Math.round(distKm)} km away)`;
+  }
+  populateGovAndBleachingSurveys(lat, lon, countryObj);
+  setBeacon(lat, lon);
+  flyToLatLon(lat, lon, Math.max(map.getZoom(), 9.8));
 }
 
 function selectCountry(country) {
   const lat = country.reef_lat ?? country.lat;
   const lon = country.reef_lon ?? country.lon;
-  const nearSt = findNearestStation(lat, lon);
+  const { station: nearSt, distKm } = findNearestStation(lat, lon);
   if (nearSt) selectStation(nearSt, false);
-  document.getElementById('insp-basin').textContent = `Coral Reef Nation · ${country.reef_sites.toLocaleString()} mapped sites`;
+  document.getElementById('insp-basin').textContent =
+    `Coral Reef Nation · ${Number(country.reef_sites || 0).toLocaleString()} GCBD reef sites`;
   document.getElementById('insp-name').textContent = country.name;
-  document.getElementById('insp-area').textContent = `${country.reef_area_km2.toLocaleString()} km² national coral reef area · Avg Risk ${country.mean_risk}/100`;
-  populateGovAndCoralWatch(lat, lon, country);
+  const areaKm2 = getCountryAreaKm2(country);
+  const rkTxt = country.mean_risk != null ? `${Number(country.mean_risk).toFixed(1)}/100` : 'No Data';
+  document.getElementById('insp-area').textContent =
+    `${Math.round(areaKm2).toLocaleString()} km² reef zones · Mean Custom Score ${rkTxt}` +
+    (nearSt ? ` · Nearest station: ${nearSt.name} (${Math.round(distKm)} km)` : '');
+  populateGovAndBleachingSurveys(lat, lon, country);
   setBeacon(lat, lon);
   flyToLatLon(lat, lon, 5.2);
 }
@@ -1737,12 +2354,12 @@ function initCharts() {
           backgroundColor: 'rgba(1, 27, 55, 0.92)',
           titleColor: '#ffffff',
           bodyColor: '#e6eff8',
-          callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y >= 0 ? '+' : ''}${c.parsed.y.toFixed(2)}°C` },
+          callbacks: { label: (c) => `${c.dataset.label}: ${fmtSigned(c.parsed.y, 2, '°C')}` },
         },
       },
       scales: {
         x: { grid: { color: 'rgba(0, 56, 130, 0.06)' }, ticks: { maxTicksLimit: 7 } },
-        y: { grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°` } },
+        y: { grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => fmtSigned(v, 1, '°') } },
       },
     },
   });
@@ -1769,7 +2386,7 @@ function initCharts() {
           backgroundColor: 'rgba(1, 27, 55, 0.92)',
           titleColor: '#ffffff',
           bodyColor: '#e6eff8',
-          callbacks: { label: (c) => `${c.dataset.label}: ${c.parsed.y.toFixed(1)}% of global reef area` },
+          callbacks: { label: (c) => `${c.dataset.label}: ${fmtNum(c.parsed.y, 1, '%')} of global reef zone` },
         },
       },
       scales: {
@@ -1789,7 +2406,12 @@ function renderClimatePulseChart() {
   }
   const isAno = state.cpMode === 'ano';
   if (noteEl) {
-    noteEl.textContent = `ERA5 60°S–60°N · Latest ${cp.latest_date}: ${cp.latest_sst.toFixed(2)}°C (${cp.latest_ano >= 0 ? '+' : ''}${cp.latest_ano.toFixed(2)}°C vs 1991–2020)`;
+    const prelimNote = (cp.has_preliminary || cp.latest_status === 'preliminary')
+      ? ' · Preliminary (ERA5T)'
+      : (cp.latest_status ? ` · ${cp.latest_status}` : '');
+    const latestSstTxt = cp.latest_sst != null ? `${Number(cp.latest_sst).toFixed(2)}°C` : 'No Data';
+    const latestAnoTxt = fmtSigned(cp.latest_ano, 2, '°C');
+    noteEl.textContent = `ERA5 60°S–60°N · Latest ${cp.latest_date || '—'}: ${latestSstTxt} (${latestAnoTxt} vs 1991–2020)${prelimNote}`;
   }
   if (chartClimatePulse) chartClimatePulse.destroy();
 
@@ -1797,6 +2419,26 @@ function renderClimatePulseChart() {
   const envMin = isAno ? cp.hist_ano_min : cp.hist_sst_min;
   const envMax = isAno ? cp.hist_ano_max : cp.hist_sst_max;
   const baseline = isAno ? cp.labels.map(() => 0) : cp.clim_91_20;
+
+  // Dynamic highlight_years (works seamlessly in 2027+!)
+  const rawYears = Array.isArray(cp.highlight_years) && cp.highlight_years.length
+    ? cp.highlight_years.map(String)
+    : Object.keys(src || {}).sort();
+  const validYears = rawYears.filter((y) => src && Array.isArray(src[y]));
+  const yearPalette = ['#94a3b8', '#f59e0b', '#be123c', '#0d9488', '#003882'];
+  const yearDatasets = validYears.map((yrKey, idx) => {
+    const isLatest = idx === validYears.length - 1;
+    const colorIdx = isLatest
+      ? yearPalette.length - 1
+      : Math.max(0, yearPalette.length - 1 - (validYears.length - 1 - idx));
+    return {
+      label: yrKey,
+      data: src[yrKey],
+      borderColor: yearPalette[colorIdx] || '#0074b2',
+      borderWidth: isLatest ? 2.2 : 1.45,
+      pointRadius: 0,
+    };
+  });
 
   chartClimatePulse = new Chart(document.getElementById('chart-climate-pulse'), {
     type: 'line',
@@ -1806,10 +2448,7 @@ function renderClimatePulseChart() {
         { label: '1979–2022 max', data: envMax, borderColor: 'transparent', backgroundColor: 'rgba(161, 182, 209, 0.28)', pointRadius: 0, fill: '+1' },
         { label: '1979–2022 range', data: envMin, borderColor: 'transparent', pointRadius: 0, fill: false },
         { label: '1991–2020 mean', data: baseline, borderColor: '#556f8c', borderWidth: 1.2, borderDash: [4, 3], pointRadius: 0 },
-        { label: '2023', data: src['2023'], borderColor: '#f59e0b', borderWidth: 1.35, pointRadius: 0 },
-        { label: '2024', data: src['2024'], borderColor: '#be123c', borderWidth: 1.65, pointRadius: 0 },
-        { label: '2025', data: src['2025'], borderColor: '#0d9488', borderWidth: 1.5, pointRadius: 0 },
-        { label: '2026', data: src['2026'], borderColor: '#003882', borderWidth: 2.2, pointRadius: 0 },
+        ...yearDatasets,
       ],
     },
     options: {
@@ -1828,14 +2467,14 @@ function renderClimatePulseChart() {
             label: (c) => {
               const v = c.parsed.y;
               if (v == null) return '';
-              return isAno ? `${c.dataset.label}: ${v >= 0 ? '+' : ''}${v.toFixed(2)}°C` : `${c.dataset.label}: ${v.toFixed(2)}°C`;
+              return isAno ? `${c.dataset.label}: ${fmtSigned(v, 2, '°C')}` : `${c.dataset.label}: ${v.toFixed(2)}°C`;
             },
           },
         },
       },
       scales: {
         x: { grid: { color: 'rgba(0, 56, 130, 0.05)' }, ticks: { maxTicksLimit: 6 } },
-        y: { grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => (isAno ? `${v >= 0 ? '+' : ''}${v.toFixed(1)}°` : `${v.toFixed(1)}°`) } },
+        y: { grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => (isAno ? `${fmtSigned(v, 1, '°')}` : `${v.toFixed(1)}°`) } },
       },
     },
   });
@@ -1844,20 +2483,21 @@ function renderClimatePulseChart() {
 function renderStationChart(station) {
   const years = state.meta.years;
   if (chartStationHistory) chartStationHistory.destroy();
+  const dhwVals = Array.isArray(station.peak_dhw) ? station.peak_dhw : [];
   chartStationHistory = new Chart(document.getElementById('chart-station-history'), {
     type: 'bar',
     plugins: [yearCursorPlugin],
     data: {
       labels: years,
       datasets: [
-        { type: 'line', label: 'SST Anomaly (°C)', data: station.ann_anom, yAxisID: 'yTemp', borderColor: '#0074b2', borderWidth: 1.7, pointRadius: 0, tension: 0.2, order: 1 },
+        { type: 'line', label: 'SST Anomaly (°C)', data: station.ann_anom || [], yAxisID: 'yTemp', borderColor: '#0074b2', borderWidth: 1.7, pointRadius: 0, tension: 0.2, spanGaps: false, order: 1 },
         {
           type: 'bar',
           label: 'Peak DHW (°C-wks)',
-          data: station.peak_dhw,
+          data: dhwVals,
           yAxisID: 'yDhw',
-          backgroundColor: station.peak_dhw.map((v) =>
-            v >= 8 ? 'rgba(190, 18, 60, 0.85)' : v >= 4 ? 'rgba(224, 90, 43, 0.82)' : 'rgba(217, 155, 6, 0.45)'
+          backgroundColor: dhwVals.map((v) =>
+            v == null ? 'rgba(148, 163, 184, 0.35)' : v >= 8 ? 'rgba(190, 18, 60, 0.85)' : v >= 4 ? 'rgba(224, 90, 43, 0.82)' : 'rgba(217, 155, 6, 0.45)'
           ),
           barPercentage: 1.0,
           categoryPercentage: 1.0,
@@ -1876,11 +2516,24 @@ function renderStationChart(station) {
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { labels: { boxWidth: 10, padding: 8, color: '#011b37' } },
-        tooltip: { backgroundColor: 'rgba(1, 27, 55, 0.92)', titleColor: '#ffffff', bodyColor: '#e6eff8' },
+        tooltip: {
+          backgroundColor: 'rgba(1, 27, 55, 0.92)',
+          titleColor: '#ffffff',
+          bodyColor: '#e6eff8',
+          callbacks: {
+            label: (c) => {
+              const v = c.parsed.y;
+              if (v == null) return `${c.dataset.label}: No Data`;
+              return c.dataset.yAxisID === 'yTemp'
+                ? `${c.dataset.label}: ${fmtSigned(v, 2, '°C')}`
+                : `${c.dataset.label}: ${v.toFixed(1)} °C-wks`;
+            },
+          },
+        },
       },
       scales: {
         x: { grid: { display: false }, ticks: { maxTicksLimit: 6 } },
-        yTemp: { position: 'left', grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}°` } },
+        yTemp: { position: 'left', grid: { color: 'rgba(0, 56, 130, 0.08)' }, ticks: { callback: (v) => fmtSigned(v, 1, '°') } },
         yDhw: { position: 'right', min: 0, grid: { drawOnChartArea: false }, ticks: { callback: (v) => `${v}w` } },
       },
     },
@@ -1888,18 +2541,130 @@ function renderStationChart(station) {
 }
 
 // ============================================================================
+// Data Freshness & Feed Health Helpers
+// ============================================================================
+function evaluateRealtimeFreshness() {
+  const rm = state.rtMeta;
+  if (!rm) return { text: '', isWarning: false };
+  const satDate = rm.satellite_date || rm.satellite_observation_date || '';
+  const omTime = (rm.open_meteo_time_utc || '').replace('T', ' ');
+  const warnings = [];
+
+  if (satDate) {
+    const satMs = Date.parse(`${satDate}T00:00:00Z`);
+    if (Number.isFinite(satMs)) {
+      const ageDays = Math.floor((Date.now() - satMs) / 86400000);
+      if (ageDays > 5) {
+        warnings.push(`Snapshot is ${ageDays} days old`);
+      }
+    }
+  }
+
+  if (rm.feed_status && typeof rm.feed_status === 'object') {
+    const failedFeeds = [];
+    for (const [k, v] of Object.entries(rm.feed_status)) {
+      if (v === false) {
+        failedFeeds.push(k);
+      } else if (typeof v === 'string' && /fail|error|stale|unavailable|missing/i.test(v)) {
+        failedFeeds.push(k);
+      } else if (v && typeof v === 'object' && (v.ok === false || /fail|error|stale/i.test(String(v.status || '')))) {
+        failedFeeds.push(k);
+      }
+    }
+    if (failedFeeds.length) {
+      warnings.push(`Degraded feed: ${failedFeeds.join(', ')}`);
+    }
+  }
+
+  const baseInfo = `NOAA 5km Sat: ${satDate || '—'} · Weather: ${omTime ? `${omTime} UTC` : '—'}`;
+  if (warnings.length) {
+    return { text: `⚠ ${warnings.join(' · ')} · ${baseInfo}`, isWarning: true };
+  }
+  return { text: baseInfo, isWarning: false };
+}
+
+// ============================================================================
 // UI Initialization & Event Handlers
 // ============================================================================
 function initUI() {
-  const { meta } = state;
+  const { meta, era5Meta } = state;
+  const startYr = meta.start_year;
+  const endYr = meta.end_year;
+  const nYears = meta.years.length;
+  const nReefsStr = Number(meta.n_reefs || 0).toLocaleString();
+  const nStations = meta.n_stations || state.stations.length;
+  const basePeriod = meta.baseline_period || `${startYr}-1900`;
+  const ersstVer = meta.ersst_version || 'ERSSTv6';
+  const crwStart = meta.dhw_official_start_year ?? 2003;
+  const eraStart = era5Meta?.start_year ?? 1940;
+  const eraEnd = era5Meta?.end_year ?? endYr;
 
+  // Dynamic titles, subtitles, counts & labels from meta.json / era5_meta.json
+  document.title = `Global Reef Monitor (GRM) · Ocean & Coral Reef Observatory (${startYr}–${endYr})`;
+  const subEl = document.getElementById('brand-subtitle');
+  if (subEl) {
+    const ersstShort = ersstVer.replace(/^NOAA\s+/i, '').replace(/\s*\([^)]*\)/g, '');
+    subEl.textContent = `Ocean Temperature & Coral Reef Observatory · ${startYr}–${endYr} (${nReefsStr} GCBD Reef Sites · ERA5 · NOAA ${ersstShort} & CRW 5 km)`;
+  }
+  const feedHistBtn = document.getElementById('feed-hist-btn');
+  if (feedHistBtn) feedHistBtn.textContent = `Historical (${startYr}–${endYr})`;
+  const reefCountLbl = document.getElementById('reef-count-label');
+  if (reefCountLbl) reefCountLbl.textContent = `Coral Reef Sites (${nReefsStr})`;
+  const stationTabBtn = document.getElementById('station-tab-btn');
+  if (stationTabBtn) stationTabBtn.textContent = `Reefs (${nStations})`;
+  const inspBaseLbl = document.getElementById('insp-base-label');
+  if (inspBaseLbl) inspBaseLbl.textContent = `${basePeriod} Avg SST`;
+  const inspRecentLbl = document.getElementById('insp-recent-label');
+  if (inspRecentLbl) inspRecentLbl.textContent = `${endYr - 9}–${endYr} Avg SST`;
+  const inspSolCumulLbl = document.getElementById('insp-solar-cumul-label');
+  if (inspSolCumulLbl) inspSolCumulLbl.textContent = `Solar Accum. (${eraStart}–${String(eraEnd).slice(-2)})`;
+  const inspHistTitle = document.getElementById('insp-history-title');
+  if (inspHistTitle) inspHistTitle.textContent = `${nYears}-Year Temperature Anomaly & Bleaching (DHW)`;
+  const inspHistHint = document.getElementById('insp-history-hint');
+  if (inspHistHint) inspHistHint.textContent = `Proxy ${startYr}–${crwStart - 1} · CRW 5 km ${crwStart}–${endYr}`;
+
+  // Configure truthful Refresh / Reload Snapshot button label & tooltip
+  const isLocalHost = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
+  const btnRefreshEl = document.getElementById('btn-refresh-live');
+  if (btnRefreshEl) {
+    if (isLocalHost) {
+      btnRefreshEl.textContent = '↻ Refresh';
+      btnRefreshEl.title = 'Fetch latest NOAA 5 km satellite & Open-Meteo data via local server';
+    } else {
+      btnRefreshEl.textContent = '↻ Reload Snapshot';
+      btnRefreshEl.title = 'Reloads the latest published daily snapshot (GitHub Actions 07:00 UTC); does not query upstream APIs directly';
+    }
+  }
+
+  // Mobile: start left sidebar collapsed so users immediately see the 3D globe!
+  const btnSidebar = document.getElementById('btn-toggle-sidebar');
+  if (window.innerWidth <= 900) {
+    const lp = document.getElementById('left-panel');
+    if (lp) lp.classList.add('collapsed');
+    document.body.classList.add('sidebar-collapsed');
+    if (btnSidebar) btnSidebar.classList.remove('active');
+  }
+
+  const totalZoneKm2 = meta.total_reef_zone_area_km2 ?? meta.total_reef_area_km2 ?? 0;
   document.getElementById('total-reef-area-label').textContent =
-    `${Math.round(meta.total_reef_area_km2).toLocaleString()} km²`;
-  document.getElementById('tier-bar').innerHTML = meta.tier_breakdown
-    .map((t) => `<div class="tier-seg" style="width:${t.area_pct}%; background:${TIER_COLORS[t.tier]}" title="${t.tier}: ${t.area_pct}%"></div>`)
+    `${Math.round(totalZoneKm2).toLocaleString()} km² reef zones`;
+
+  const tierItems = Array.isArray(meta.tier_breakdown) ? meta.tier_breakdown : [];
+  document.getElementById('tier-bar').innerHTML = tierItems
+    .map((t) => {
+      const pct = Number(t.area_pct ?? t.site_pct ?? 0);
+      const tCls = safeTierClass(t.tier);
+      const col = TIER_COLORS[tCls] || '#94a3b8';
+      return `<div class="tier-seg" style="width:${pct}%; background:${col}" title="${escapeHtml(t.tier)}: ${escapeHtml(pct.toFixed(1))}%"></div>`;
+    })
     .join('');
-  document.getElementById('tier-legend').innerHTML = meta.tier_breakdown
-    .map((t) => `<div class="tier-leg-item"><span class="tier-leg-left"><span class="swatch" style="background:${TIER_COLORS[t.tier]}"></span>${t.tier}</span><strong>${t.area_pct.toFixed(1)}%</strong></div>`)
+  document.getElementById('tier-legend').innerHTML = tierItems
+    .map((t) => {
+      const pct = Number(t.area_pct ?? t.site_pct ?? 0);
+      const tCls = safeTierClass(t.tier);
+      const col = TIER_COLORS[tCls] || '#94a3b8';
+      return `<div class="tier-leg-item"><span class="tier-leg-left"><span class="swatch" style="background:${col}"></span>${escapeHtml(getTierDisplayLabel(tCls))}</span><strong>${escapeHtml(pct.toFixed(1))}%</strong></div>`;
+    })
     .join('');
 
   const basinSel = document.getElementById('filter-basin');
@@ -1943,10 +2708,13 @@ function initUI() {
     if (isRt && state.rtMeta) {
       btnRefresh.classList.remove('hidden');
       liveNote.classList.remove('hidden');
-      liveNote.textContent = `NOAA 5km Sat: ${state.rtMeta.satellite_date} · Live Weather: ${state.rtMeta.open_meteo_time_utc.replace('T', ' ')} UTC`;
+      const freshness = evaluateRealtimeFreshness();
+      liveNote.textContent = freshness.text;
+      liveNote.classList.toggle('stale-warn', freshness.isWarning);
     } else {
       btnRefresh.classList.add('hidden');
       liveNote.classList.add('hidden');
+      liveNote.classList.remove('stale-warn');
     }
     const needSolarClock = state.showDayNight || (isRt && (state.oceanMode === 'solar' || state.oceanMode === 'uv'));
     document.getElementById('solar-clock-box').classList.toggle('hidden', !needSolarClock);
@@ -1977,41 +2745,58 @@ function initUI() {
   document.getElementById('btn-refresh-live').addEventListener('click', async () => {
     const btn = document.getElementById('btn-refresh-live');
     const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = '↻ Updating…';
+    btn.disabled = true; btn.textContent = isLocalHost ? '↻ Updating…' : '↻ Reloading…';
     try {
-      const isLocal = ['127.0.0.1', 'localhost'].includes(window.location.hostname);
-      if (isLocal) {
+      if (isLocalHost) {
         const resp = await fetch('./api/refresh-realtime', { method: 'POST' });
         const res = await resp.json();
         if (!resp.ok || !res.ok) throw new Error(res.error || 'Refresh failed');
       }
       const q = `?t=${Date.now()}`;
-      const [rtMeta, rtStations, climatePulse, rtSstBuf, rtSstaBuf, rtDhwBuf, rtReefDhwBuf, rtCloudBuf] = await Promise.all([
+      const fetchOptBin = (url) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null);
+      const [
+        rtMeta, rtStations, climatePulse, rtSstBuf, rtSstaBuf, rtDhwBuf, rtReefDhwBuf,
+        rtReefSamplingBuf, rtHourlyWm2Buf, rtHourlyUvBuf, rtHourlyCloudBuf,
+      ] = await Promise.all([
         fetch(`./data/realtime_meta.json${q}`).then((r) => r.json()),
         fetch(`./data/rt_stations.json${q}`).then((r) => r.json()),
         fetch(`./data/climate_pulse_daily.json${q}`).then((r) => r.json()).catch(() => state.climatePulse),
-        fetch(`./data/rt_sst_grid.bin${q}`).then((r) => r.arrayBuffer()),
-        fetch(`./data/rt_ssta_grid.bin${q}`).then((r) => r.arrayBuffer()),
-        fetch(`./data/rt_dhw_grid.bin${q}`).then((r) => r.arrayBuffer()),
-        fetch(`./data/rt_reef_dhw.bin${q}`).then((r) => r.arrayBuffer()),
-        fetch(`./data/rt_cloud_grid.bin${q}`).then((r) => r.arrayBuffer()),
+        fetchOptBin(`./data/rt_sst_grid.bin${q}`),
+        fetchOptBin(`./data/rt_ssta_grid.bin${q}`),
+        fetchOptBin(`./data/rt_dhw_grid.bin${q}`),
+        fetchOptBin(`./data/rt_reef_dhw.bin${q}`),
+        fetchOptBin(`./data/rt_reef_sampling.bin${q}`),
+        fetchOptBin(`./data/rt_hourly_wm2.bin${q}`),
+        fetchOptBin(`./data/rt_hourly_uv.bin${q}`),
+        fetchOptBin(`./data/rt_hourly_cloud.bin${q}`),
       ]);
-      state.rtMeta = rtMeta; state.rtStations = rtStations; state.climatePulse = climatePulse;
-      state.rtSstGrid = new Int8Array(rtSstBuf); state.rtSstaGrid = new Int8Array(rtSstaBuf);
-      state.rtDhwGrid = new Uint8Array(rtDhwBuf); state.rtReefDhw = new Uint8Array(rtReefDhwBuf);
-      state.rtCloudGrid = new Uint8Array(rtCloudBuf);
-      state.rtCloudSmooth = buildSmoothedCloudField(state.rtCloudGrid);
+      state.rtMeta = rtMeta;
+      state.rtStations = rtStations;
+      state.climatePulse = climatePulse;
+      if (rtSstBuf) state.rtSstGrid = new Int8Array(rtSstBuf);
+      if (rtSstaBuf) state.rtSstaGrid = new Int8Array(rtSstaBuf);
+      if (rtDhwBuf) state.rtDhwGrid = new Uint8Array(rtDhwBuf);
+      if (rtReefDhwBuf) state.rtReefDhw = new Uint8Array(rtReefDhwBuf);
+      if (rtReefSamplingBuf) state.rtReefSampling = new Uint8Array(rtReefSamplingBuf);
+      if (rtHourlyWm2Buf) state.rtHourlyWm2 = new Uint8Array(rtHourlyWm2Buf);
+      if (rtHourlyUvBuf) state.rtHourlyUv = new Uint8Array(rtHourlyUvBuf);
+      if (rtHourlyCloudBuf) state.rtHourlyCloud = new Uint8Array(rtHourlyCloudBuf);
       updateSunPosition();
-      renderClimatePulseChart(); syncFeedAndClockUI(); updateYear(state.yearIdx);
-      if (state.selectedStation) selectStation(state.selectedStation, false);
+      renderClimatePulseChart();
+      syncFeedAndClockUI();
+      updateYear(state.yearIdx);
+      if (state.selectedStation) {
+        if (state.selectedStation.isIndividualReef) selectReefDot(state.selectedStation.reefIdx, false);
+        else selectStation(state.selectedStation, false);
+      }
     } catch (err) {
-      alert(`Live refresh failed: ${err.message}`);
+      alert(`Snapshot reload failed: ${err.message}`);
     } finally {
       btn.disabled = false; btn.textContent = orig;
     }
   });
 
-  // Base Map (Environmental Atlas vs Full-Earth Satellite) & Ocean Opacity Slider
+  // Base Map (Environmental Atlas vs Satellite Earth) & Ocean Opacity Slider
   const opSlider = document.getElementById('ocean-opacity-slider');
   const opVal = document.getElementById('ocean-opacity-val');
   const setOceanOpacity = (pct) => {
@@ -2027,7 +2812,6 @@ function initUI() {
       document.querySelectorAll('#basemap-mode-seg button').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       state.baseMap = btn.dataset.base;
-      // Gently default to translucent ocean overlay in Satellite Earth so underwater reefs shine right through!
       setOceanOpacity(state.baseMap === 'satellite' ? 58 : 88);
     });
   });
@@ -2056,7 +2840,8 @@ function initUI() {
     state.utcCustomMinutes = Number(utcSlider.value);
     updateSunPosition();
     if (state.feedMode === 'realtime' && (state.oceanMode === 'solar' || state.oceanMode === 'uv')) {
-      renderOceanCanvas(state.yearIdx, true);
+      scheduleOceanRender(state.yearIdx);
+      updateLegends();
     }
   });
   document.getElementById('btn-utc-now').addEventListener('click', () => {
@@ -2065,7 +2850,8 @@ function initUI() {
     utcSlider.value = String(n.getUTCHours() * 60 + n.getUTCMinutes());
     updateSunPosition();
     if (state.feedMode === 'realtime' && (state.oceanMode === 'solar' || state.oceanMode === 'uv')) {
-      renderOceanCanvas(state.yearIdx, true);
+      scheduleOceanRender(state.yearIdx);
+      updateLegends();
     }
   });
 
@@ -2111,13 +2897,12 @@ function initUI() {
     }
   });
   document.getElementById('chk-coralwatch').addEventListener('change', (e) => {
-    state.showCoralWatch = e.target.checked;
-    if (map) map.setLayoutProperty('coralwatch-layer', 'visibility', state.showCoralWatch ? 'visible' : 'none');
+    state.showBleachingSurveys = e.target.checked;
+    if (map) map.setLayoutProperty('bleaching-surveys-layer', 'visibility', state.showBleachingSurveys ? 'visible' : 'none');
     updateLegends();
   });
 
   // Top Header Buttons
-  const btnSidebar = document.getElementById('btn-toggle-sidebar');
   btnSidebar.addEventListener('click', () => {
     const lp = document.getElementById('left-panel');
     lp.classList.toggle('collapsed');
@@ -2140,9 +2925,6 @@ function initUI() {
     flyToLatLon(3, 128, 2.05);
   });
 
-  const modal = document.getElementById('method-modal');
-  document.getElementById('btn-close-modal').addEventListener('click', () => modal.classList.add('hidden'));
-  modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
   document.getElementById('btn-close-inspector').addEventListener('click', closeInspector);
 
   ['reef-search', 'filter-basin', 'filter-tier', 'sort-reefs'].forEach((id) => {
@@ -2180,10 +2962,16 @@ function initUI() {
     btnSpeed.textContent = `${state.speeds[state.speedIdx]}× yr/s`;
   });
 
+  // Update era chips to only enable chips within meta.years range
   document.querySelectorAll('.era-chips button').forEach((btn) => {
+    const chipYr = Number(btn.dataset.year);
+    if (!meta.years.includes(chipYr)) {
+      btn.style.display = 'none';
+      return;
+    }
     btn.addEventListener('click', () => {
       if (state.feedMode === 'realtime') setFeedMode('historical');
-      const idx = meta.years.indexOf(Number(btn.dataset.year));
+      const idx = meta.years.indexOf(chipYr);
       if (idx >= 0) updateYear(idx);
     });
   });
@@ -2193,10 +2981,18 @@ function initUI() {
     if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
     else if (e.code === 'ArrowRight') updateYear(state.yearIdx + 1);
     else if (e.code === 'ArrowLeft') updateYear(state.yearIdx - 1);
-    else if (e.code === 'Escape') { closeInspector(); modal.classList.add('hidden'); }
+    else if (e.code === 'Escape') closeInspector();
   });
 
   syncFeedAndClockUI();
+}
+
+function getStationSortValue(s, sortKey) {
+  if (sortKey === 'reef_zone_area_km2') {
+    return Number(s.reef_zone_area_km2 ?? s.nearby_reef_area_km2 ?? -Infinity);
+  }
+  const v = s[sortKey];
+  return v == null || !Number.isFinite(Number(v)) ? -Infinity : Number(v);
 }
 
 function renderStationList() {
@@ -2209,10 +3005,13 @@ function renderStationList() {
     .filter((s) => {
       if (basin !== 'ALL' && s.basin !== basin) return false;
       if (tier !== 'ALL' && s.risk_tier !== tier) return false;
-      if (query && !s.name.toLowerCase().includes(query) && !s.basin.toLowerCase().includes(query)) return false;
+      if (query) {
+        const hay = `${s.name || ''} ${s.basin || ''} ${(s.aliases || []).join(' ')} ${s.crw_region || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
       return true;
     })
-    .sort((a, b) => b[sortKey] - a[sortKey]);
+    .sort((a, b) => getStationSortValue(b, sortKey) - getStationSortValue(a, sortKey));
 
   document.getElementById('station-count-note').textContent =
     `Showing ${filtered.length} of ${state.stations.length} coral reef regions`;
@@ -2220,16 +3019,21 @@ function renderStationList() {
   const listEl = document.getElementById('station-list');
   listEl.innerHTML = filtered
     .map((s) => {
-      const sel = state.selectedStation && state.selectedStation.id === s.id ? 'selected' : '';
+      const sel = state.selectedStation && !state.selectedStation.isIndividualReef && state.selectedStation.id === s.id ? 'selected' : '';
+      const tCls = s.risk_score == null ? 'NoData' : safeTierClass(s.risk_tier);
+      const tCol = TIER_COLORS[tCls] || '#94a3b8';
+      const scoreTxt = s.risk_score != null ? Number(s.risk_score).toFixed(1) : '—';
+      const dtTxt = fmtSigned(s.delta_t_recent, 2, '°C');
+      const dhwTxt = s.max_dhw_recent != null ? Number(s.max_dhw_recent).toFixed(1) : 'No Data';
       return `
-        <div class="station-row ${sel}" data-id="${s.id}">
+        <div class="station-row ${sel}" data-id="${escapeHtml(s.id)}">
           <div class="st-main">
-            <div class="st-name">#${s.risk_rank} ${s.name}</div>
-            <div class="st-sub">${s.basin} · ΔT +${s.delta_t_recent.toFixed(2)}°C · MaxDHW ${s.max_dhw_recent.toFixed(1)}</div>
+            <div class="st-name">#${escapeHtml(s.risk_rank ?? '—')} ${escapeHtml(s.name)}</div>
+            <div class="st-sub">${escapeHtml(s.basin)} · ΔT ${escapeHtml(dtTxt)} · MaxDHW ${escapeHtml(dhwTxt)}</div>
           </div>
           <div class="st-score-box">
-            <span class="st-score" style="color:${TIER_COLORS[s.risk_tier]}">${s.risk_score.toFixed(1)}</span>
-            <span class="tier-badge tier-${s.risk_tier}">${s.risk_tier}</span>
+            <span class="st-score" style="color:${tCol}">${escapeHtml(scoreTxt)}</span>
+            <span class="tier-badge tier-${tCls}">${escapeHtml(getTierDisplayLabel(tCls))}</span>
           </div>
         </div>`;
     })
@@ -2251,34 +3055,46 @@ function renderNationList() {
   const nations = state.countriesData.countries
     .filter((c) => c.reef_sites > 0)
     .filter((c) => !q || c.name.toLowerCase().includes(q) || (c.gov?.agency || '').toLowerCase().includes(q))
-    .sort((a, b) => b.reef_area_km2 - a.reef_area_km2);
+    .sort((a, b) => getCountryAreaKm2(b) - getCountryAreaKm2(a));
 
-  if (noteEl) noteEl.textContent = `Showing ${nations.length} coral-reef nations · Click to fly & open official government protection`;
+  if (noteEl) {
+    const unassigned = state.countriesData.unassigned_sites;
+    const unNote = unassigned ? ` · ${Number(unassigned).toLocaleString()} offshore/unassigned sites` : '';
+    noteEl.textContent = `Showing ${nations.length} coral-reef nations${unNote} · Click to fly & open official protection`;
+  }
 
   listEl.innerHTML = nations
     .map((c) => {
       const rk = c.mean_risk;
-      const tier = rk >= 80 ? 'Critical' : rk >= 65 ? 'Severe' : rk >= 45 ? 'High' : rk >= 25 ? 'Moderate' : 'Low';
+      const tier = getRiskTier(rk);
       const gov = c.gov || {};
+      const areaKm2 = getCountryAreaKm2(c);
+      const u1 = safeHref(gov.url);
+      const u2 = safeHref(gov.policy_url);
       return `
-        <div class="nation-card" data-cid="${c.id}">
+        <div class="nation-card" data-cid="${escapeHtml(c.id)}">
           <div class="nation-top">
-            <span class="nation-name">${c.name}</span>
-            <span class="tier-badge tier-${tier}">Risk ${rk.toFixed(1)}</span>
+            <span class="nation-name">${escapeHtml(c.name)}</span>
+            <span class="tier-badge tier-${tier}">${escapeHtml(rk != null ? `Score ${Number(rk).toFixed(1)}` : 'No Data')}</span>
           </div>
-          <div class="nation-stats">${Math.round(c.reef_area_km2).toLocaleString()} km² · ${c.reef_sites.toLocaleString()} reef sites · ΔT +${c.delta_t_recent.toFixed(2)}°C</div>
-          <div class="nation-gov-line">${gov.agency || 'National Marine Authority'}</div>
+          <div class="nation-stats">${escapeHtml(Math.round(areaKm2).toLocaleString())} km² · ${escapeHtml(Number(c.reef_sites || 0).toLocaleString())} sites · ΔT ${escapeHtml(fmtSigned(c.delta_t_recent, 2, '°C'))}</div>
+          <div class="nation-gov-line">${escapeHtml(gov.agency || 'National Marine Authority')}</div>
           <div class="gov-links">
-            ${gov.url ? `<a class="gov-link-btn" href="${gov.url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Gov Agency ↗</a>` : ''}
-            ${gov.policy_url && gov.policy_url !== gov.url ? `<a class="gov-link-btn" href="${gov.policy_url}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Coral Plan ↗</a>` : ''}
+            ${u1 ? `<a class="gov-link-btn" href="${escapeHtml(u1)}" target="_blank" rel="noopener noreferrer">Gov Agency ↗</a>` : ''}
+            ${u2 && u2 !== u1 ? `<a class="gov-link-btn" href="${escapeHtml(u2)}" target="_blank" rel="noopener noreferrer">Coral Plan ↗</a>` : ''}
           </div>
         </div>`;
     })
     .join('');
 
+  listEl.querySelectorAll('.gov-link-btn').forEach((link) => {
+    link.addEventListener('click', (e) => e.stopPropagation());
+  });
+
   listEl.querySelectorAll('.nation-card').forEach((card) => {
     card.addEventListener('click', () => {
-      const c = state.countriesData.countries[Number(card.dataset.cid)];
+      const c = state.countriesData.countries.find((x) => x.id === Number(card.dataset.cid))
+        || state.countriesData.countries[Number(card.dataset.cid)];
       if (c) selectCountry(c);
     });
   });
@@ -2286,21 +3102,22 @@ function renderNationList() {
 
 function renderBasinCards() {
   const container = document.getElementById('basin-cards');
-  const sorted = [...state.meta.basin_summary].sort((a, b) => b.mean_risk_score - a.mean_risk_score);
+  const sorted = [...state.meta.basin_summary].sort((a, b) => (b.mean_risk_score ?? -1) - (a.mean_risk_score ?? -1));
   container.innerHTML = sorted
     .map((b) => {
       const isActive = state.activeBasin === b.basin;
-      const tier = b.mean_risk_score >= 80 ? 'Critical' : b.mean_risk_score >= 65 ? 'Severe' : b.mean_risk_score >= 45 ? 'High' : b.mean_risk_score >= 25 ? 'Moderate' : 'Low';
+      const tier = getRiskTier(b.mean_risk_score);
+      const areaKm2 = Number(b.reef_zone_area_km2 ?? b.reef_area_km2 ?? 0);
       return `
-        <div class="basin-card ${isActive ? 'active' : ''}" data-basin="${b.basin}">
+        <div class="basin-card ${isActive ? 'active' : ''}" data-basin="${escapeHtml(b.basin)}">
           <div class="basin-top">
-            <span class="basin-name">${b.basin}</span>
-            <span class="tier-badge tier-${tier}">Risk ${b.mean_risk_score.toFixed(1)}</span>
+            <span class="basin-name">${escapeHtml(b.basin)}</span>
+            <span class="tier-badge tier-${tier}">${escapeHtml(b.mean_risk_score != null ? `Score ${Number(b.mean_risk_score).toFixed(1)}` : 'No Data')}</span>
           </div>
           <div class="basin-stats">
-            <div class="basin-stat"><span>Reef Area</span><strong>${Math.round(b.reef_area_km2).toLocaleString()} km²</strong></div>
-            <div class="basin-stat"><span>10y Warming</span><strong>+${b.delta_t_recent.toFixed(2)}°C</strong></div>
-            <div class="basin-stat"><span>Severe/Crit</span><strong>${b.severe_or_critical_pct.toFixed(0)}%</strong></div>
+            <div class="basin-stat"><span>Reef Zone</span><strong>${escapeHtml(Math.round(areaKm2).toLocaleString())} km²</strong></div>
+            <div class="basin-stat"><span>10y Warming</span><strong>${escapeHtml(fmtSigned(b.delta_t_recent, 2, '°C'))}</strong></div>
+            <div class="basin-stat"><span>Severe/Crit</span><strong>${escapeHtml(fmtNum(b.severe_or_critical_pct, 0, '%'))}</strong></div>
           </div>
         </div>`;
     })
@@ -2330,35 +3147,63 @@ function updateLegends() {
   const cbMax = document.getElementById('cb-max');
 
   const isRt = state.feedMode === 'realtime' && !!state.rtMeta;
-  const satTag = state.rtMeta ? ` (${state.rtMeta.satellite_date})` : '';
+  const satDate = state.rtMeta ? (state.rtMeta.satellite_date || state.rtMeta.satellite_observation_date || '') : '';
+  const satTag = satDate ? ` (${satDate})` : '';
   const yr = state.meta.years[state.yearIdx];
-  const eraKey = state.oceanMode === 'uv' ? 'solar' : state.oceanMode;
-  const usingEra5 = !isRt && !!state.era5Meta && !!state.era5Grids[eraKey] &&
-    (state.oceanMode === 'solar_cumul' || (yr >= state.era5Meta.start_year && yr <= state.era5Meta.end_year));
-  const srcTag = usingEra5 ? ' · ERA5 0.5°' : '';
+  const basePeriod = state.meta.baseline_period || `${state.meta.start_year}-1900`;
+  const ersstVer = state.meta.ersst_version || 'ERSSTv6';
+  const crwStart = state.meta.dhw_official_start_year ?? 2003;
+  const eraStart = state.era5Meta?.start_year ?? 1940;
+  const eraEnd = state.era5Meta?.end_year ?? state.meta.end_year;
+  const eraKey = state.oceanMode;
+  const usingEra5 = !isRt && state.oceanMode !== 'uv' && !!state.era5Meta && !!state.era5Grids[eraKey] &&
+    (state.oceanMode === 'solar_cumul' || (yr >= eraStart && yr <= eraEnd));
+  const srcTag = usingEra5 ? ' · ERA5 0.5°' : ` · ${ersstVer} 2°`;
+
+  const dSolar = getSolarDate();
+  const hhStr = String(dSolar.getUTCHours()).padStart(2, '0');
+  const hourlyStamp = (state.rtMeta && Array.isArray(state.rtMeta.hourly_times_utc) && state.rtMeta.hourly_times_utc[dSolar.getUTCHours()])
+    ? `${state.rtMeta.hourly_times_utc[dSolar.getUTCHours()].slice(-5)} UTC`
+    : `${hhStr}:00 UTC`;
 
   if (state.oceanMode === 'anom') {
-    title.textContent = isRt ? `Live 0.25° Satellite SST Anomaly (°C vs 1985–93)${satTag}` : `Ocean SST Anomaly (°C vs 1854–1900)${srcTag}`;
+    title.textContent = isRt
+      ? `Live 0.25° Satellite SST Anomaly (°C vs 1985–93)${satTag}`
+      : `Ocean SST Anomaly (°C vs ${basePeriod})${srcTag}`;
     cbMin.textContent = '-2.5°'; cbMid.textContent = '0°'; cbMax.textContent = '+2.5°';
     cb.style.background = 'linear-gradient(90deg, #003882 0%, #0074b2 20%, #5cb4da 36%, #deedf6 50%, #f2ae66 68%, #e66c44 82%, #c62e48 92%, #8e163a 100%)';
   } else if (state.oceanMode === 'dhw') {
-    title.textContent = isRt ? `Live NOAA 5km Degree Heating Weeks (°C-weeks)${satTag}` : `Annual Peak Degree Heating Weeks (DHW · °C-weeks)${srcTag}`;
+    title.textContent = isRt
+      ? `Live 0.25° Peak DHW (5×5 max from NOAA 5 km)${satTag}`
+      : (yr >= crwStart
+        ? `Annual Peak DHW (°C-weeks)${usingEra5 ? ' · ERA5 0.5°' : ` · ${ersstVer} 2°`}`
+        : `Estimated Monthly Thermal Stress Proxy (${ersstVer} 2° · °C-wks)`);
     cbMin.textContent = '0'; cbMid.textContent = '4 (A1) · 8 (A2)'; cbMax.textContent = '16+ DHW';
     cb.style.background = 'linear-gradient(90deg, #daebf5 0%, #348abc 12%, #22a89a 20%, #f6d640 25%, #f59426 38%, #e84226 50%, #b81234 72%, #801056 88%, #4e0e6c 100%)';
   } else if (state.oceanMode === 'abs') {
-    title.textContent = isRt ? `Live 0.25° Satellite Sea Surface Temperature (°C)${satTag}` : `Annual Mean Sea Surface Temperature (°C)${srcTag}`;
+    title.textContent = isRt
+      ? `Live 0.25° Satellite Sea Surface Temperature (°C)${satTag}`
+      : `Annual Mean Sea Surface Temperature (°C)${srcTag}`;
     cbMin.textContent = '-2°C'; cbMid.textContent = '15°C'; cbMax.textContent = '31.5°C';
     cb.style.background = 'linear-gradient(90deg, #003882 0%, #0074b2 20%, #36a8c2 40%, #7accb6 58%, #f2c65e 74%, #e66a3e 88%, #ba2240 100%)';
   } else if (state.oceanMode === 'solar') {
-    title.textContent = isRt ? 'Real-Time Surface Solar Irradiance (W/m² · Live Clouds)' : `Annual Mean Surface Solar Irradiance (W/m²)${usingEra5 ? ' · ERA5 0.5°' : ' · 1948–2026'}`;
+    title.textContent = isRt
+      ? `Open-Meteo 24h Hourly Forecast (~10° grid, ${hourlyStamp}) · Solar W/m²`
+      : (yr < eraStart
+        ? `Historical Solar Irradiance unavailable before ${eraStart}`
+        : `Annual Mean Surface Solar Irradiance (W/m²) · ERA5 ${eraStart}–${eraEnd}`);
     cbMin.textContent = isRt ? '0 W/m²' : '50 W/m²'; cbMid.textContent = isRt ? '525 W/m²' : '175 W/m²'; cbMax.textContent = isRt ? '1050 W/m²' : '300 W/m²';
     cb.style.background = 'linear-gradient(90deg, #102648 0%, #24568a 14%, #80b8d6 30%, #f6e8a2 48%, #fac24a 68%, #ee7c2c 85%, #c43042 100%)';
   } else if (state.oceanMode === 'solar_cumul') {
-    title.textContent = usingEra5 ? 'Accumulated Solar Irradiance (1940–2026 · MWh/m² · ERA5 0.25°)' : 'Accumulated Solar Irradiance (1948–2026 · MWh/m²)';
+    title.textContent = usingEra5
+      ? `Accumulated Solar Irradiance (${eraStart}–${eraEnd} · MWh/m² · ERA5 0.25°)`
+      : `Accumulated Solar Irradiance (${eraStart}–${eraEnd} · MWh/m²)`;
     cbMin.textContent = usingEra5 ? '60 MWh/m²' : '55 MWh/m²'; cbMid.textContent = usingEra5 ? '142' : '130'; cbMax.textContent = usingEra5 ? '225 MWh/m²' : '205 MWh/m²';
     cb.style.background = 'linear-gradient(90deg, #102648 0%, #24568a 14%, #80b8d6 30%, #f6e8a2 48%, #fac24a 68%, #ee7c2c 85%, #c43042 100%)';
   } else {
-    title.textContent = isRt ? 'Real-Time Solar UV Index (Astronomical × Live Clouds)' : `Estimated Peak Solar UV Index${usingEra5 ? ' · ERA5 0.5°' : ' · 1948–2026'}`;
+    title.textContent = isRt
+      ? `Open-Meteo 24h Hourly Forecast (~10° grid, ${hourlyStamp}) · UV Index`
+      : 'Historical UV Index Unavailable (Switch to Live Satellite)';
     cbMin.textContent = '0 (Night)'; cbMid.textContent = '6 (High)'; cbMax.textContent = '13+ (Ext.)';
     cb.style.background = 'linear-gradient(90deg, #162c4e 0%, #c2e0f0 10%, #38b286 25%, #f6d64a 45%, #f2862c 64%, #d62c4a 82%, #842ea8 100%)';
   }
@@ -2368,19 +3213,23 @@ function updateLegends() {
   const reefDots = document.getElementById('reef-dot-legend');
   reefBlock.style.opacity = state.reefMode === 'off' ? '0.35' : '1';
 
-  const diverKey = state.showCoralWatch
-    ? `<span class="dot-item"><span class="dot-swatch diver-ring" style="background:#d97706"></span>Diver Survey (1–6)</span>`
+  const surveyKey = state.showBleachingSurveys
+    ? `<span class="dot-item"><span class="dot-swatch diver-ring" style="background:#e05a2b"></span>Field Survey (% Bleached)</span>`
     : '';
   if (state.reefMode === 'live') {
-    reefTitle.textContent = isRt ? `Reef Dots: Live 5km Bleaching${satTag}` : `Reef Dots: ${yr} Bleaching Stress`;
+    reefTitle.textContent = isRt
+      ? `Reef Dots: Official NOAA CRW 5 km DHW${satTag}`
+      : (yr >= crwStart
+        ? `Reef Dots: ${yr} Official NOAA CRW 5 km DHW`
+        : `Reef Dots: ${yr} Estimated Monthly Thermal Stress Proxy (${ersstVer} 2°)`);
     reefDots.innerHTML = [
-      ['#0d9488', 'No Stress'], ['#d99b06', 'Watch (1–4)'], ['#e05a2b', 'Alert 1 (4–8)'], ['#be123c', 'Alert 2+ (≥8)'],
-    ].map(([c, lbl]) => `<span class="dot-item"><span class="dot-swatch" style="background:${c}"></span>${lbl}</span>`).join('') + diverKey;
+      ['#0d9488', 'No Stress'], ['#d99b06', 'Watch (1–4)'], ['#e05a2b', 'Alert 1 (4–8)'], ['#be123c', 'Alert 2+ (≥8)'], ['#94a3b8', 'No Data'],
+    ].map(([c, lbl]) => `<span class="dot-item"><span class="dot-swatch" style="background:${c}"></span>${escapeHtml(lbl)}</span>`).join('') + surveyKey;
   } else {
-    reefTitle.textContent = 'Reef Dots: 10-Yr Composite Risk (0–100)';
+    reefTitle.textContent = 'Reef Dots: Custom Score (0–100 · Heuristic)';
     reefDots.innerHTML = [
-      ['#0d9488', 'Low'], ['#0074b2', 'Moderate'], ['#d97706', 'High'], ['#e05a2b', 'Severe'], ['#be123c', 'Critical'],
-    ].map(([c, lbl]) => `<span class="dot-item"><span class="dot-swatch" style="background:${c}"></span>${lbl}</span>`).join('') + diverKey;
+      ['#0d9488', 'Low'], ['#0074b2', 'Moderate'], ['#d97706', 'High'], ['#e05a2b', 'Severe'], ['#be123c', 'Critical'], ['#94a3b8', 'No Data'],
+    ].map(([c, lbl]) => `<span class="dot-item"><span class="dot-swatch" style="background:${c}"></span>${escapeHtml(lbl)}</span>`).join('') + surveyKey;
   }
 }
 
