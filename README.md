@@ -109,3 +109,8 @@ Then open **http://127.0.0.1:8765/** in your browser. Automated GitHub Actions (
   - **Open-Meteo & Underlying Marine/Climate Services:** [Weather data by Open-Meteo.com](https://open-meteo.com/) (`doi:10.5281/ZENODO.7970649`, CC BY 4.0 data; **Free Tier API strictly non-commercial, `<10,000` calls/day** — commercial deployments must obtain an Open-Meteo commercial license, self-host, or disable the feed). *Generated using E.U. Copernicus Marine Service Information (`https://doi.org/10.48670/moi-00017`, `https://doi.org/10.48670/moi-00016`) and Copernicus Climate Change Service information (`https://doi.org/10.24381/cds.adbb2d47`).*
   - **NOAA ERSSTv6 & NOAA CRW v3.1 (`2003–present`), GCBD (CC0 1.0), Natural Earth (`50m`/`10m`):** Public Domain / CC0 1.0; see [`THIRD_PARTY_NOTICES.md`](./THIRD_PARTY_NOTICES.md) and **[Model Guide & Documentation](https://reef-monitor.app/model-info.html)** for full DOIs and academic citations.
 
+## AI Assistance Disclosure
+
+*Built together with Gemini 4 Neon in GitHub Copilot. All scientific datasets, calculations, tests, and licensing terms were independently audited and verified against their original authoritative sources.*
+
+
