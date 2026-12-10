@@ -20,3 +20,4 @@ data/raw/
 .cdsapirc
 _site/
 web/config.js
+docs/PERMISSION_REQUEST_DRAFTS.md

@@ -337,4 +337,3 @@ During the December 2026 licensing and provenance remediation, the following pre
 - **CoralWatch Diver Field Surveys (University of Queensland / ALA BioCollect)** — removed pending written confirmation of an open redistribution license and authorized structured API access.
 - **Unauthenticated Esri World Imagery (`server.arcgisonline.com`)** — removed unauthenticated ArcGIS Online tile access and suppressed attribution; replaced by a compliant 3-tier satellite stack (token-authenticated ArcGIS Location Platform `ibasemaps-api.arcgis.com` via `ARCGIS_API_KEY` secret when configured, with automatic fallback to EOX Sentinel-2 Cloudless 2024 + NASA GIBS Blue Marble Next Generation, all with mandatory visible on-map attribution).
 
-For draft permission inquiries and historical Git remediation options regarding previously committed artifacts, see `docs/PERMISSION_REQUEST_DRAFTS.md` in the source repository.
