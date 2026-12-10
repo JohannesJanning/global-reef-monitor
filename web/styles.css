@@ -151,23 +151,14 @@ html, body {
   border: 1px solid rgba(217, 119, 6, 0.42);
 }
 
-/* Always-Visible Compact Attribution Bar */
+/* Always-Visible Compact Attribution Bar (docked inside timeline footer so it never overlaps) */
 #map-attribution-bar {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: 103px;
-  z-index: 19;
-  background: rgba(255, 255, 255, 0.93);
-  border: 1px solid rgba(0, 56, 130, 0.14);
-  border-radius: 10px;
-  padding: 3px 12px;
-  font-size: 10px;
+  border-top: 1px solid rgba(0, 56, 130, 0.09);
+  padding-top: 5px;
+  font-size: 9.8px;
   line-height: 1.35;
   color: var(--text-dim);
   text-align: center;
-  box-shadow: 0 2px 8px rgba(1, 27, 55, 0.05);
-  backdrop-filter: blur(6px);
 }
 
 #map-attribution-bar a {
@@ -1697,6 +1688,11 @@ body.inspector-open #layer-controls {
   body:not(.sidebar-collapsed) #layer-controls {
     display: none;
   }
+  #top-bar {
+    padding: 7px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
   .brand > div {
     display: none;
   }
@@ -1705,22 +1701,62 @@ body.inspector-open #layer-controls {
   }
   .top-actions {
     flex-wrap: wrap;
+    gap: 4px;
+    flex: 1;
+    justify-content: flex-end;
   }
   .icon-btn {
-    padding: 5px 9px;
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+  #timeline-bar {
+    padding: 8px 10px 8px;
+    gap: 6px;
+  }
+  .legend-row {
+    gap: 6px;
+  }
+  .legend-block {
+    flex-wrap: wrap;
+    gap: 5px 8px;
+    max-width: 100%;
+  }
+  .colorbar,
+  .colorbar-ticks {
+    width: 140px;
+  }
+  .dot-legend {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 10px;
+  }
+  .player-row {
+    gap: 6px;
+  }
+  .play-btn {
+    min-width: 66px;
+    padding: 5px 10px;
     font-size: 11px;
   }
+  .speed-btn {
+    padding: 4px 8px;
+    font-size: 10px;
+  }
+  .year-readout {
+    font-size: 14px;
+    min-width: 38px;
+  }
   #map-attribution-bar {
-    bottom: 98px;
-    font-size: 9.2px;
-    padding: 3px 8px;
+    font-size: 8.8px;
+    padding-top: 4px;
   }
   #left-panel,
   #inspector-panel {
-    bottom: 142px;
+    top: 72px;
+    bottom: 158px;
     width: calc(100vw - 24px);
   }
   #globe-map .maplibregl-ctrl-bottom-right {
-    bottom: 142px;
+    bottom: 162px;
   }
 }
