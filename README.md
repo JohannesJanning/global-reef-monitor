@@ -1,4 +1,14 @@
-# Reef Pulse — Global Ocean & Coral Reef Observatory (1854–2026)
+<p align="left">
+  <img src="./web/logo-wave.svg" alt="Reef Pulse Wave Logo" width="58" align="left" style="margin-right: 14px;" />
+  <strong>Reef Pulse — Global Ocean &amp; Coral Reef Observatory (1854–2026)</strong>
+  <br />
+  <img src="https://img.shields.io/badge/status-beta-0074b2?style=flat-square" alt="Beta" />
+  <img src="https://img.shields.io/badge/live%20data-daily%20NOAA%205km%20%2B%20ERA5-003882?style=flat-square" alt="Live Data" />
+</p>
+
+<br clear="left" />
+
+> **Beta Version:** Reef Pulse is currently in active beta. Ocean temperature, bleaching stress, and thermal risk models are built from open scientific datasets and are continuously refined — see the full [Model Guide & Documentation](https://johannesjanning.github.io/reefpulse/model-info.html) for methodology, assumptions, and limitations.
 
 - **Live 3D Globe:** https://johannesjanning.github.io/reefpulse/
 - **Model Guide & Documentation:** https://johannesjanning.github.io/reefpulse/model-info.html

@@ -350,6 +350,24 @@ html, body {
   flex-shrink: 0;
 }
 
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.beta-badge {
+  display: inline-block;
+  padding: 1.5px 6px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: #e8f3fb;
+  color: var(--brand-cerulean);
+  border: 1px solid rgba(0, 116, 178, 0.3);
+}
+
 .brand h1 {
   font-size: 15px;
   font-weight: 800;
