@@ -8,10 +8,10 @@
 
 <br clear="left" />
 
-> **Beta Version:** Global Reef Monitor (GRM) is currently in active beta. Ocean temperature, bleaching stress, and thermal risk models are built from open scientific datasets and are continuously refined — see the full [Model Guide & Documentation](https://johannesjanning.github.io/global-reef-monitor/model-info.html) for methodology, assumptions, and limitations.
+> **Beta Version:** Global Reef Monitor (GRM) is currently in active beta. Ocean temperature, bleaching stress, and thermal risk models are built from open scientific datasets and are continuously refined — see the full [Model Guide & Documentation](https://reef-monitor.app/model-info.html) for methodology, assumptions, and limitations.
 
-- **Live 3D Globe:** https://johannesjanning.github.io/global-reef-monitor/
-- **Model Guide & Documentation:** https://johannesjanning.github.io/global-reef-monitor/model-info.html
+- **Live 3D Globe:** https://reef-monitor.app/
+- **Model Guide & Documentation:** https://reef-monitor.app/model-info.html
 
 An interactive 3D globe and scientific modeling pipeline quantifying how global ocean temperatures have changed over the past 173 years (1854–2026), how warm-water coral reef environments have shifted, and which coral reef regions face the highest thermal bleaching and mortality risk.
 
@@ -74,4 +74,4 @@ Then open **http://127.0.0.1:8765/** in your browser.
   - **Open-Meteo** — [CC BY 4.0](https://open-meteo.com/en/terms) (free non-commercial tier)
   - **Esri World Imagery** — Esri Terms of Use
 
-For full citations and model documentation, see **[Model Guide & Documentation](https://johannesjanning.github.io/global-reef-monitor/model-info.html)**.
+For full citations and model documentation, see **[Model Guide & Documentation](https://reef-monitor.app/model-info.html)**.
