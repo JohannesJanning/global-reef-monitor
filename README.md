@@ -1,6 +1,6 @@
 <p align="left">
-  <img src="./web/logo-wave.svg" alt="Reef Pulse Wave Logo" width="58" align="left" style="margin-right: 14px;" />
-  <strong>Reef Pulse — Global Ocean &amp; Coral Reef Observatory (1854–2026)</strong>
+  <img src="./web/logo-wave.svg" alt="Global Reef Monitor (GRM) Logo" width="58" align="left" style="margin-right: 14px;" />
+  <strong>Global Reef Monitor (GRM) — Ocean &amp; Coral Reef Observatory (1854–2026)</strong>
   <br />
   <img src="https://img.shields.io/badge/status-beta-0074b2?style=flat-square" alt="Beta" />
   <img src="https://img.shields.io/badge/live%20data-daily%20NOAA%205km%20%2B%20ERA5-003882?style=flat-square" alt="Live Data" />
@@ -8,10 +8,10 @@
 
 <br clear="left" />
 
-> **Beta Version:** Reef Pulse is currently in active beta. Ocean temperature, bleaching stress, and thermal risk models are built from open scientific datasets and are continuously refined — see the full [Model Guide & Documentation](https://johannesjanning.github.io/reefpulse/model-info.html) for methodology, assumptions, and limitations.
+> **Beta Version:** Global Reef Monitor (GRM) is currently in active beta. Ocean temperature, bleaching stress, and thermal risk models are built from open scientific datasets and are continuously refined — see the full [Model Guide & Documentation](https://johannesjanning.github.io/global-reef-monitor/model-info.html) for methodology, assumptions, and limitations.
 
-- **Live 3D Globe:** https://johannesjanning.github.io/reefpulse/
-- **Model Guide & Documentation:** https://johannesjanning.github.io/reefpulse/model-info.html
+- **Live 3D Globe:** https://johannesjanning.github.io/global-reef-monitor/
+- **Model Guide & Documentation:** https://johannesjanning.github.io/global-reef-monitor/model-info.html
 
 An interactive 3D globe and scientific modeling pipeline quantifying how global ocean temperatures have changed over the past 173 years (1854–2026), how warm-water coral reef environments have shifted, and which coral reef regions face the highest thermal bleaching and mortality risk.
 
@@ -65,7 +65,7 @@ Then open **http://127.0.0.1:8765/** in your browser.
 
 ## License & Third-Party Data Notice
 
-- **Source Code & Web Application (`scripts/`, `web/`, `serve.py`):** Licensed under the **[Apache License 2.0](./LICENSE)** (Copyright © 2026 Johannes Janning). The Apache 2.0 license does not grant trademark rights to the **Reef Pulse** name or wave logo.
+- **Source Code & Web Application (`scripts/`, `web/`, `serve.py`):** Licensed under the **[Apache License 2.0](./LICENSE)** (Copyright © 2026 Johannes Janning). The Apache 2.0 license does not grant trademark rights to the **Global Reef Monitor (GRM)** name or wave logo.
 - **Third-Party Scientific Datasets (`data/processed/`, `outputs/`):** This repository includes processed subsets derived from public scientific datasets that remain subject to their respective providers' licenses and terms of use:
   - **NOAA ERSSTv5**, **NOAA Coral Reef Watch 5 km**, and **Natural Earth 50m** — Public Domain
   - **Copernicus ECMWF ERA5** & **Climate Pulse** — [CC BY 4.0 / Copernicus License](https://cds.climate.copernicus.eu/) (contains modified Copernicus Climate Change Service information)
@@ -74,4 +74,4 @@ Then open **http://127.0.0.1:8765/** in your browser.
   - **Open-Meteo** — [CC BY 4.0](https://open-meteo.com/en/terms) (free non-commercial tier)
   - **Esri World Imagery** — Esri Terms of Use
 
-For full citations and model documentation, see **[Model Guide & Documentation](https://johannesjanning.github.io/reefpulse/model-info.html)**.
+For full citations and model documentation, see **[Model Guide & Documentation](https://johannesjanning.github.io/global-reef-monitor/model-info.html)**.

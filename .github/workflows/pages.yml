@@ -1,4 +1,4 @@
-name: Deploy Reef Pulse to GitHub Pages
+name: Deploy Global Reef Monitor (GRM) to GitHub Pages
 
 on:
   push:
