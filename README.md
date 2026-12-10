@@ -1,6 +1,7 @@
 # Reef Pulse — Global Ocean & Coral Reef Observatory (1854–2026)
 
-Live interactive 3D WebGL globe: **https://johannesjanning.github.io/reefpulse/**
+- **Live 3D Globe:** https://johannesjanning.github.io/reefpulse/
+- **Model Guide & Documentation:** https://johannesjanning.github.io/reefpulse/model-info.html
 
 An interactive 3D globe and scientific modeling pipeline quantifying how global ocean temperatures have changed over the past 173 years (1854–2026), how warm-water coral reef environments have shifted, and which coral reef regions face the highest thermal bleaching and mortality risk.
 
