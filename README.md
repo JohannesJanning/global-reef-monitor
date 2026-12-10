@@ -62,3 +62,16 @@ Then open **http://127.0.0.1:8765/** in your browser.
 - `serve.py` — Lightweight local HTTP server for the 3D WebGL Globe.
 - `web/` — Self-contained Three.js + Chart.js 3D interactive visualization (all JS & Natural Earth vector assets vendored locally in `web/vendor/`).
 - `outputs/` — Exported analytical CSVs (`global_coral_sst_timeseries.csv`, `reef_stations_risk_summary.csv`, `basin_risk_summary.csv`) and static summary plot (`global_coral_warming_and_risk.png`).
+
+## License & Third-Party Data Notice
+
+- **Source Code & Web Application (`scripts/`, `web/`, `serve.py`):** Licensed under the **[Apache License 2.0](./LICENSE)** (Copyright © 2026 Johannes Janning). The Apache 2.0 license does not grant trademark rights to the **Reef Pulse** name or wave logo.
+- **Third-Party Scientific Datasets (`data/processed/`, `outputs/`):** This repository includes processed subsets derived from public scientific datasets that remain subject to their respective providers' licenses and terms of use:
+  - **NOAA ERSSTv5**, **NOAA Coral Reef Watch 5 km**, and **Natural Earth 50m** — Public Domain
+  - **Copernicus ECMWF ERA5** & **Climate Pulse** — [CC BY 4.0 / Copernicus License](https://cds.climate.copernicus.eu/) (contains modified Copernicus Climate Change Service information)
+  - **UNEP-WCMC Global Distribution of Coral Reefs v4.1** — [UNEP-WCMC General Data License](https://data.unep-wcmc.org/datasets/1) (non-commercial / attribution)
+  - **CoralWatch Diver Surveys** — University of Queensland / ALA BioCollect (Siebeck et al., 2006)
+  - **Open-Meteo** — [CC BY 4.0](https://open-meteo.com/en/terms) (free non-commercial tier)
+  - **Esri World Imagery** — Esri Terms of Use
+
+For full citations and model documentation, see **[Model Guide & Documentation](https://johannesjanning.github.io/reefpulse/model-info.html)**.
