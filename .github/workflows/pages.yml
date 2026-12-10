@@ -1,0 +1,59 @@
+name: Deploy Reef Pulse to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # Refresh live NOAA 5 km satellite SST/DHW, Climate Pulse ERA5, Open-Meteo & CoralWatch daily at 07:00 UTC
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Refresh live satellite, weather, Climate Pulse & CoralWatch feeds (scheduled / manual)
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          python3 -m pip install --quiet numpy scipy pandas xarray netCDF4 requests
+          python3 scripts/fetch_realtime_and_solar.py --realtime-only --force || echo "Realtime refresh skipped (using committed snapshot)"
+          python3 scripts/fetch_coralwatch.py || echo "CoralWatch refresh skipped (using committed snapshot)"
+
+      - name: Assemble static site bundle
+        run: |
+          mkdir -p _site/data
+          cp -r web/* _site/
+          cp -r data/processed/* _site/data/
+          touch _site/.nojekyll
+          du -sh _site
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

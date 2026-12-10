@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reef Pulse · Model Guide &amp; Documentation</title>
+  <style>
+    :root {
+      --bg-mist: #ebeff5;
+      --bg-soft: #f5f7fa;
+      --brand-cerulean: #0074b2;
+      --brand-marine: #003882;
+      --brand-navy: #011b37;
+      --text-secondary: #334e6b;
+      --text-dim: #556f8c;
+      --border: rgba(0, 56, 130, 0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Arial, "Helvetica Neue", Helvetica, sans-serif;
+      background: linear-gradient(160deg, #ffffff 0%, #f5f7fa 45%, #ebeff5 100%);
+      color: var(--brand-navy);
+      line-height: 1.65;
+      font-size: 14px;
+      padding: 28px 20px 64px;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    header {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 26px;
+      box-shadow: 0 10px 30px rgba(1, 27, 55, 0.07);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 22px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .brand svg { width: 44px; height: 36px; flex-shrink: 0; }
+    h1 {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--brand-navy);
+      letter-spacing: -0.01em;
+    }
+    .sub {
+      font-size: 13px;
+      color: var(--brand-marine);
+      margin-top: 2px;
+    }
+    .back-btn {
+      display: inline-block;
+      text-decoration: none;
+      background: var(--brand-cerulean);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 12.5px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      cursor: pointer;
+    }
+    .back-btn:hover { background: var(--brand-marine); }
+    nav.toc {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    nav.toc a {
+      text-decoration: none;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      color: var(--brand-marine);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    nav.toc a:hover {
+      background: #e8f3fb;
+      border-color: var(--brand-cerulean);
+    }
+    section {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 22px 26px;
+      margin-bottom: 18px;
+      box-shadow: 0 4px 16px rgba(1, 27, 55, 0.04);
+    }
+    h2 {
+      font-size: 16.5px;
+      font-weight: 800;
+      color: var(--brand-marine);
+      margin-bottom: 10px;
+      padding-bottom: 7px;
+      border-bottom: 2px solid #ebf2f9;
+    }
+    h3 {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--brand-cerulean);
+      margin: 14px 0 5px;
+    }
+    p { color: var(--text-secondary); margin-bottom: 10px; }
+    ul, ol { padding-left: 20px; color: var(--text-secondary); margin-bottom: 10px; }
+    li { margin-bottom: 5px; }
+    code {
+      background: #eef4fa;
+      color: var(--brand-marine);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      font-weight: 700;
+    }
+    .callout {
+      background: #f4f9fd;
+      border-left: 4px solid var(--brand-cerulean);
+      border-radius: 0 10px 10px 0;
+      padding: 12px 15px;
+      margin: 12px 0;
+      color: var(--brand-navy);
+      font-size: 13.2px;
+    }
+    .callout.warn {
+      background: #fff8f1;
+      border-left-color: #e05a2b;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 12px;
+      margin: 10px 0 6px;
+    }
+    .term-card {
+      background: #f7fafd;
+      border: 1px solid rgba(0, 116, 178, 0.13);
+      border-radius: 11px;
+      padding: 12px 14px;
+    }
+    .term-title {
+      font-weight: 800;
+      color: var(--brand-navy);
+      font-size: 13.5px;
+      margin-bottom: 4px;
+    }
+    .term-tag {
+      display: inline-block;
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 1px 7px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+    }
+    .tag-std { background: #ccfbf1; color: #0f766e; }
+    .tag-custom { background: #fef3c7; color: #b45309; }
+    .swatch-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      margin: 8px 0 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--brand-navy);
+    }
+    .swatch-item { display: inline-flex; align-items: center; gap: 6px; }
+    .dot {
+      width: 11px; height: 11px; border-radius: 50%; display: inline-block;
+      border: 1.5px solid rgba(1, 27, 55, 0.2);
+    }
+    .dot.diver { border: 2.5px solid #011b37; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 12px;
+      font-size: 12.8px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid #e4edf6;
+      vertical-align: top;
+    }
+    th {
+      background: #f4f8fc;
+      color: var(--brand-marine);
+      font-weight: 700;
+      font-size: 12px;
+    }
+    td a { color: var(--brand-cerulean); font-weight: 700; text-decoration: none; }
+    td a:hover { text-decoration: underline; }
+    footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-top: 24px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 64 52" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M56 12C43 2 22 4 11 16C3 25 3 38 14 45C24 51 40 50 49 41C51 39 51 36 47 35C36 33 23 30 20 24C17 18 28 11 43 11C49 11 54 12 56 12Z" fill="#0074b2"/>
+          <path d="M18 33C19 29 26 28 31 32C34 34 39 36 43 37C41 42 32 45 24 43C18 42 16 37 18 33Z" fill="#003882"/>
+        </svg>
+        <div>
+          <h1>Reef Pulse — Model Guide &amp; Documentation</h1>
+          <div class="sub">Metric Glossary · Scientific Methodology · Data Sources · Limitations &amp; Licenses</div>
+        </div>
+      </div>
+      <button class="back-btn" onclick="window.close(); window.location.href='./';">← Back to 3D Globe</button>
+    </header>
+
+    <nav class="toc">
+      <a href="#how-to-use">1. How to Use</a>
+      <a href="#dot-colors">2. Dot Color Guide</a>
+      <a href="#glossary">3. Metrics &amp; Layers</a>
+      <a href="#risk-model">4. Composite Risk Model</a>
+      <a href="#limitations">5. Assumptions &amp; Limitations</a>
+      <a href="#sources">6. Sources &amp; Licenses</a>
+    </nav>
+
+    <!-- Section 1 -->
+    <section id="how-to-use">
+      <h2>1. How to Use the Interactive 3D Globe</h2>
+      <ol>
+        <li><strong>Orbit &amp; Zoom Freely:</strong> Drag to rotate the 3D Earth and scroll to zoom continuously from space down to individual coral reef islands. Toggle <strong>Base Map</strong> between <code>Environmental Atlas</code> (clean continents) and <code>Satellite Earth</code> (full-Earth Esri World Imagery), and adjust the <strong>Layer Opacity</strong> slider to blend ocean heat over satellite reefs.</li>
+        <li><strong>Time Travel (1854–2026) vs. Live Satellite:</strong> Use the bottom timeline slider or press <strong>Play</strong> (<code>Space</code>, <code>←</code>, <code>→</code>) to watch 173 years of ocean warming, or click <strong>Live Satellite</strong> in the top bar to switch to daily 5 km NOAA satellite temperatures, live solar irradiance, and live cloud cover (with a <strong>↻ Refresh</strong> button).</li>
+        <li><strong>Inspect Any Reef, Region, Diver Survey, or Country:</strong> Click any of the <strong>18,420 coral reef dots</strong>, <strong>214 named reef regions</strong>, <strong>125 CoralWatch diver survey pins</strong>, or clickable <strong>country names</strong> on the globe to inspect 173-year warming charts, live satellite telemetry, real diver bleaching scores, and official government coral protection websites.</li>
+        <li><strong>Explore Analytics Tabs:</strong> Use the left panel for the daily <strong>Copernicus Climate Pulse (ERA5)</strong> curve, global ocean vs. coral reef warming trends, the <strong>Reefs (214)</strong> leaderboard, the <strong>Nations (107)</strong> government protection directory, and <strong>Ocean Basins</strong>.</li>
+      </ol>
+    </section>
+
+    <!-- Section 2 -->
+    <section id="dot-colors">
+      <h2>2. What Every Dot Color on the Globe Means</h2>
+      <p>
+        A common question is why a reef can look <strong>green</strong> in one mode while showing <strong>High Risk</strong> in the Inspector.
+        The globe supports <strong>two distinct dot color modes</strong> under <em>Coral Reefs (18,420)</em> — and the Reef Inspector shows <strong>both</strong> badges side by side so they are never confused:
+      </p>
+
+      <h3>Mode A — Risk Index (Default): Long-Term 10-Year Thermal Risk (0–100)</h3>
+      <p>Colors every reef by our <strong>Composite Thermal Risk Index</strong> (combining 1854–2026 warming, modern warming speed since 1981, and the severity &amp; frequency of bleaching heatwaves over the past 10–15 years):</p>
+      <div class="swatch-row">
+        <span class="swatch-item"><span class="dot" style="background:#0d9488"></span>Low (0–24)</span>
+        <span class="swatch-item"><span class="dot" style="background:#0074b2"></span>Moderate (25–44)</span>
+        <span class="swatch-item"><span class="dot" style="background:#d97706"></span>High (45–64)</span>
+        <span class="swatch-item"><span class="dot" style="background:#e05a2b"></span>Severe (65–79)</span>
+        <span class="swatch-item"><span class="dot" style="background:#be123c"></span>Critical (80–100)</span>
+      </div>
+
+      <h3>Mode B — Bleaching: Active Year or Live Satellite Bleaching Stress (DHW)</h3>
+      <p>Colors every reef by its <strong>bleaching heat stress (Degree Heating Weeks)</strong> for the currently selected year (e.g., 1998, 2016, 2024) or for today's live 5 km NOAA satellite date. Even a high-risk reef shows <strong>teal (No Stress)</strong> during its cooler winter season when today's DHW is 0:</p>
+      <div class="swatch-row">
+        <span class="swatch-item"><span class="dot" style="background:#0d9488"></span>No Stress (DHW &lt; 1)</span>
+        <span class="swatch-item"><span class="dot" style="background:#d99b06"></span>Watch (1–4 DHW)</span>
+        <span class="swatch-item"><span class="dot" style="background:#e05a2b"></span>Alert 1: Likely Bleaching (4–8 DHW)</span>
+        <span class="swatch-item"><span class="dot" style="background:#be123c"></span>Alert 2+: Severe / Mortality (≥ 8 DHW)</span>
+      </div>
+
+      <h3>Dark-Bordered Pins — CoralWatch Real Diver Field Surveys</h3>
+      <p>Pins with a thick <strong>dark navy ring</strong> are real underwater citizen-science surveys from the University of Queensland's <strong>CoralWatch</strong> program, colored by their field <strong>Coral Health Chart score (1 = pale/bleached, 6 = dark/healthy)</strong>:</p>
+      <div class="swatch-row">
+        <span class="swatch-item"><span class="dot diver" style="background:#be123c"></span>Bleached (≤ 2.5 / 6)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#d97706"></span>Stressed (2.5–3.5 / 6)</span>
+        <span class="swatch-item"><span class="dot diver" style="background:#059669"></span>Healthy (≥ 3.5 / 6)</span>
+      </div>
+    </section>
+
+    <!-- Section 3 -->
+    <section id="glossary">
+      <h2>3. Guide to Every Metric &amp; Layer</h2>
+      <div class="grid-2">
+        <div class="term-card">
+          <span class="term-tag tag-std">Standardized Climate Metric</span>
+          <div class="term-title">Sea Surface Temperature (SST) &amp; Anomaly (ΔT, °C)</div>
+          <p><strong>SST</strong> is the temperature of the top layer of ocean water (°C). <strong>SST Anomaly (ΔT)</strong> measures how much warmer (+) or cooler (−) the ocean is compared to a historical reference period. Our historical timeline uses the <strong>1854–1900 pre-industrial baseline</strong>; live NOAA 5 km anomalies use NOAA's <strong>1985–1993</strong> baseline; Climate Pulse daily charts use <strong>1991–2020</strong>.</p>
+        </div>
+
+        <div class="term-card">
+          <span class="term-tag tag-std">Official NOAA Metric</span>
+          <div class="term-title">Maximum Monthly Mean (MMM) &amp; Bleaching Threshold</div>
+          <p>Corals adapt to their local summer peak. <strong>MMM</strong> is the average temperature of the warmest month of the year at a given reef. When ocean water rises more than <strong>+1.0 °C above MMM</strong> (<code>MMM + 1.0°C</code>), corals lose their symbiotic algae (zooxanthellae) and begin to bleach.</p>
+        </div>
+
+        <div class="term-card">
+          <span class="term-tag tag-std">Official NOAA Metric</span>
+          <div class="term-title">Degree Heating Weeks (DHW, °C-weeks)</div>
+          <p>Bleaching depends on <em>how hot</em> the water gets <strong>and</strong> <em>how long</em> it stays hot. <strong>DHW</strong> adds up excess heat above the bleaching threshold over a rolling 12-week (3-month) window. Example: <code>+2 °C</code> above MMM for 4 weeks = <code>8 °C-weeks</code>. <strong>DHW ≥ 4</strong> triggers <em>Alert Level 1</em> (likely bleaching); <strong>DHW ≥ 8</strong> triggers <em>Alert Level 2+</em> (severe bleaching and widespread coral mortality).</p>
+        </div>
+
+        <div class="term-card">
+          <span class="term-tag tag-std">Standard Physical Unit</span>
+          <div class="term-title">Solar Irradiance (W/m²) &amp; Accumulated Solar (MWh/m²)</div>
+          <p><strong>W/m²</strong> (watts per square meter) measures sunlight power hitting the ocean surface. Strong sunlight combined with warm water accelerates photo-oxidative stress inside coral tissues, triggering faster bleaching. <strong>Solar Accum. (MWh/m²)</strong> integrates total solar energy received over <strong>1940–2026</strong> from ECMWF ERA5.</p>
+        </div>
+
+        <div class="term-card">
+          <span class="term-tag tag-std">WHO / WMO Standard</span>
+          <div class="term-title">UV Index (0 to 13+)</div>
+          <p>Measures biologically active ultraviolet radiation at the surface. <code>0</code> = night, <code>3–5</code> = moderate, <code>6–7</code> = high, <code>8–10</code> = very high, <code>11+</code> = extreme. In <strong>Live Satellite</strong> mode, UV and W/m² combine exact solar zenith physics for the current UTC minute with live global cloud cover from Open-Meteo.</p>
+        </div>
+
+        <div class="term-card">
+          <span class="term-tag tag-custom">Custom Composite Index</span>
+          <div class="term-title">Composite Thermal Risk Index (0–100)</div>
+          <p>A transparent 4-factor composite score created for this platform to summarize each reef's long-term thermal exposure on a single <code>0–100</code> scale. See Section 4 below for the exact equation, normalization caps, and weights.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4 -->
+    <section id="risk-model">
+      <h2>4. Exact Modeling Methodology &amp; Composite Risk Formula</h2>
+
+      <h3>A. Historical Bleaching Stress Reconstruction (1854–2026)</h3>
+      <p>
+        Daily 5 km satellite SST only began in 1985. To model coral bleaching stress back to 1854, we follow the peer-reviewed monthly
+        <strong>Degree Heating Months (DHM → DHW<sub>eq</sub>)</strong> formulation of <em>Donner et al. (2005)</em> and <em>Logan et al. (2014)</em>:
+      </p>
+      <ul>
+        <li>For every reef's ocean cell, compute its pre-industrial <code>MMM</code> as the maximum of the 12 monthly climatological means during <code>1854–1900</code>.</li>
+        <li>Monthly bleaching HotSpot: <code>HS_m = SST_m − MMM</code> if <code>SST_m ≥ MMM + 1.0 °C</code>, else <code>0</code>.</li>
+        <li>Rolling 3-month Degree Heating Months: <code>DHM_3m = sum(HS over trailing 3 months)</code>.</li>
+        <li>Equivalent Degree Heating Weeks: <code>DHW_eq = DHM_3m × 4.345</code> (30.4375 days ÷ 7 days/week).</li>
+        <li>All global and basin averages are <strong>area-weighted</strong> by each reef's mapped km² from UNEP-WCMC v4.1 (18,420 features totaling 150,252 km²).</li>
+      </ul>
+
+      <h3>B. Composite Thermal Risk Index (0–100) — Custom Heuristic Weights</h3>
+      <div class="callout">
+        <strong>Transparency Note:</strong> NOAA publishes raw <code>SST</code>, <code>HotSpot</code>, <code>DHW</code>, and <code>Bleaching Alert Levels</code>, not a single 0–100 score. The 0–100 <em>Composite Thermal Risk Index</em> below is our own documented composite built from those real physical measurements so users can compare all 214 reef regions and 18,420 sites on a unified scale.
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Component</th>
+            <th>Weight</th>
+            <th>Physical Measurement</th>
+            <th>0–100 Normalization Formula</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>1. Warming Burden</strong></td>
+            <td><code>28%</code></td>
+            <td>10-year mean SST anomaly (<code>2017–2026</code> vs. <code>1854–1900</code>)</td>
+            <td><code>clip(ΔT_10y / 1.35 °C, 0, 1) × 100</code></td>
+          </tr>
+          <tr>
+            <td><strong>2. Warming Velocity</strong></td>
+            <td><code>17%</code></td>
+            <td>Linear SST warming slope since 1981 (<code>°C / decade</code>)</td>
+            <td><code>clip(slope_1981 / 0.30, 0, 1) × 100</code></td>
+          </tr>
+          <tr>
+            <td><strong>3. Acute Bleaching Severity</strong></td>
+            <td><code>30%</code></td>
+            <td>Blend of peak &amp; mean annual DHW<sub>eq</sub> over past 10 years</td>
+            <td><code>clip((0.60·maxDHW + 0.40·2.2·meanDHW) / 12.0, 0, 1) × 100</code></td>
+          </tr>
+          <tr>
+            <td><strong>4. Chronic Bleaching Frequency</strong></td>
+            <td><code>25%</code></td>
+            <td>Fraction of last 15 years reaching Alert Level 1 (<code>DHW ≥ 4</code>)</td>
+            <td><code>clip(freq_15y / 0.55, 0, 1) × 100</code></td>
+          </tr>
+        </tbody>
+      </table>
+      <p>
+        <strong>Risk Tiers:</strong> <code>Low</code> (0–24.9) · <code>Moderate</code> (25–44.9) · <code>High</code> (45–64.9) · <code>Severe</code> (65–79.9) · <code>Critical</code> (80–100).
+      </p>
+    </section>
+
+    <!-- Section 5 -->
+    <section id="limitations">
+      <h2>5. Key Assumptions &amp; Scientific Limitations</h2>
+      <div class="callout warn">
+        <strong>Thermal Exposure Only:</strong> This model quantifies <em>heat &amp; irradiance exposure</em>. Real-world coral survival also depends on non-thermal pressures not yet modeled here — including ocean acidification (aragonite saturation), local overfishing, coastal nutrient/sediment runoff, tropical cyclones, coral disease, and local species thermal tolerance or adaptation.
+      </div>
+      <ul>
+        <li><strong>Spatial Resolution Differences:</strong> Historical 1854–1939 maps use <code>2°×2°</code> (~220 km) NOAA ERSSTv5; 1940–2026 historical maps upgrade automatically to <code>0.5°</code> ECMWF ERA5 (with full <code>0.25°</code> accumulated solar); Live Satellite mode uses <code>0.25°</code> global grids with native <strong>5 km</strong> NOAA CoralTemp sampling at all 18,420 reefs. Coarse historical cells cannot resolve small lagoon microclimates or local cold-water upwelling.</li>
+        <li><strong>Pre-Industrial vs. Modern MMM Baseline:</strong> Historical 1854–2026 DHW<sub>eq</sub> uses the <code>1854–1900</code> MMM so long-term warming since the 19th century is visible, whereas operational Live Satellite DHW uses NOAA CRW's official <code>1985–1993</code> MMM climatology.</li>
+        <li><strong>Monthly vs. Daily DHW:</strong> Monthly-mean SST smooths out brief 1–2 week heat spikes, so historical monthly <code>DHW_eq</code> can differ slightly from daily satellite DHW at specific coastal reefs.</li>
+        <li><strong>Deseasonalized Partial Year (2026):</strong> Because 2026 data extends through November 2026, annual anomalies average monthly anomalies relative to each month's climatology to prevent seasonal bias.</li>
+        <li><strong>Centroid Filtering:</strong> 9 of 18,429 UNEP-WCMC reef features had inland multipart/antimeridian geometric centroids (&gt;280 km from valid ocean cells) and were filtered out, leaving 18,420 valid coastal reef features.</li>
+        <li><strong>Live Cloud Smoothing:</strong> Real-time global Solar <code>W/m²</code> and UV Index apply a 3-pass Gaussian spatial smoothing filter to the live <code>12×24</code> Open-Meteo cloud grid so regional weather fronts display smoothly without grid-cell artifacts; exact station-level live W/m², UV, and cloud % in the Reef Inspector come directly from unsmoothed Open-Meteo point queries.</li>
+      </ul>
+    </section>
+
+    <!-- Section 6 -->
+    <section id="sources">
+      <h2>6. Authoritative Data Sources, Citations &amp; Licenses</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Dataset / Service</th>
+            <th>Provider</th>
+            <th>Coverage &amp; Resolution</th>
+            <th>License / Attribution</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>NOAA ERSSTv5</strong></td>
+            <td>NOAA NCEI / PSL</td>
+            <td>1854–2026 monthly, 2°×2°</td>
+            <td>U.S. Public Domain (<a href="https://psl.noaa.gov/data/gridded/data.noaa.ersst.v5.html" target="_blank" rel="noopener">NOAA PSL</a>; Huang et al., 2017)</td>
+          </tr>
+          <tr>
+            <td><strong>ECMWF ERA5 Monthly Reanalysis</strong></td>
+            <td>Copernicus Climate Change Service (C3S / CDS)</td>
+            <td>1940–2026 monthly, 0.25° SST &amp; <code>ssrd</code> solar</td>
+            <td><a href="https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels-monthly-means" target="_blank" rel="noopener">CC BY 4.0 / Copernicus License</a> (Hersbach et al., 2020)</td>
+          </tr>
+          <tr>
+            <td><strong>Copernicus Climate Pulse Daily SST</strong></td>
+            <td>ECMWF / C3S</td>
+            <td>1979–present daily, 60°S–60°N ocean</td>
+            <td><a href="https://pulse.climate.copernicus.eu/" target="_blank" rel="noopener">CC BY 4.0</a> (Contains modified C3S information)</td>
+          </tr>
+          <tr>
+            <td><strong>NOAA Coral Reef Watch 5 km (v3.1)</strong></td>
+            <td>NOAA NESDIS STAR</td>
+            <td>Daily near-real-time 5 km SST, SSTA, DHW &amp; 214 Virtual Stations</td>
+            <td>U.S. Public Domain (<a href="https://coralreefwatch.noaa.gov/" target="_blank" rel="noopener">NOAA CRW</a>; Liu et al., 2014)</td>
+          </tr>
+          <tr>
+            <td><strong>Global Distribution of Coral Reefs (v4.1)</strong></td>
+            <td>UNEP-WCMC, WorldFish, WRI, TNC</td>
+            <td>18,420 warm-water coral reef locations (150,252 km²)</td>
+            <td><a href="https://data.unep-wcmc.org/datasets/1" target="_blank" rel="noopener">UNEP-WCMC General Data License</a> (non-commercial / attribution)</td>
+          </tr>
+          <tr>
+            <td><strong>CoralWatch Global Diver Surveys</strong></td>
+            <td>University of Queensland / ALA BioCollect</td>
+            <td>Live recent citizen-science diver bleaching surveys (Scores 1–6)</td>
+            <td><a href="https://coralwatch.org/" target="_blank" rel="noopener">CoralWatch / ALA</a> (Siebeck et al., 2006)</td>
+          </tr>
+          <tr>
+            <td><strong>Live Solar, UV, Clouds &amp; Marine SST</strong></td>
+            <td>Open-Meteo</td>
+            <td>Real-time hourly weather &amp; marine forecasts</td>
+            <td><a href="https://open-meteo.com/en/terms" target="_blank" rel="noopener">CC BY 4.0</a> (non-commercial free tier)</td>
+          </tr>
+          <tr>
+            <td><strong>World Imagery Satellite Base Map</strong></td>
+            <td>Esri / Maxar / Earthstar Geographics</td>
+            <td>Global zoom z0–z17 satellite imagery</td>
+            <td><a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9" target="_blank" rel="noopener">Esri World Imagery Terms of Use</a></td>
+          </tr>
+          <tr>
+            <td><strong>Natural Earth 50m Borders &amp; Coastlines</strong></td>
+            <td>Natural Earth</td>
+            <td>1:50m global coastlines &amp; 241 country polygons</td>
+            <td>Public Domain (<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener">naturalearthdata.com</a>)</td>
+          </tr>
+          <tr>
+            <td><strong>Visualization Libraries</strong></td>
+            <td>MapLibre GL JS v5 · Chart.js v4</td>
+            <td>Client-side 3D WebGL Globe &amp; interactive charts</td>
+            <td>BSD-3-Clause (MapLibre) · MIT (Chart.js)</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <footer>
+      <div>Reef Pulse · Global Ocean &amp; Coral Reef Observatory · Built from open scientific observations (1854–2026)</div>
+      <div style="margin-top:6px;">
+        <strong>Model Builder &amp; Contact:</strong> Johannes Janning ·
+        <a href="mailto:johannesjanning@yahoo.com" style="color:#0074b2; text-decoration:none; font-weight:700;">johannesjanning@yahoo.com</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

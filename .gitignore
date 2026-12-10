@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv/
+
+# Large raw archives & caches (downloaded by scripts/fetch_*.py)
+data/raw/
+
+# macOS, build & local credentials
+.DS_Store
+*.part
+.cdsapirc
+_site/
