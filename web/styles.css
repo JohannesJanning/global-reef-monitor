@@ -336,13 +336,12 @@ html, body {
   display: flex;
   align-items: center;
   gap: 11px;
-  min-width: 0;
-  flex: 1;
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .brand > div {
   min-width: 0;
-  overflow: hidden;
 }
 
 .brand-mark {
@@ -355,10 +354,12 @@ html, body {
   display: flex;
   align-items: center;
   gap: 7px;
+  white-space: nowrap;
 }
 
 .beta-badge {
   display: inline-block;
+  flex-shrink: 0;
   padding: 1.5px 6px;
   border-radius: 999px;
   font-size: 9px;
@@ -382,16 +383,51 @@ html, body {
   font-size: 11px;
   color: var(--brand-marine);
   opacity: 0.82;
+  max-width: 265px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
+/* Smooth Seamless Running Telemetry Ticker (pauses on hover) */
+.kpi-ticker {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 18px, #000 calc(100% - 18px), transparent 100%);
+}
+
+.kpi-track {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  will-change: transform;
+  animation: kpi-marquee 26s linear infinite;
+}
+
+.kpi-ticker:hover .kpi-track {
+  animation-play-state: paused;
+}
+
+@keyframes kpi-marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(calc(-50% - 4px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kpi-track { animation: none; }
+  .kpi-strip-clone { display: none; }
+}
+
 .kpi-strip {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   flex-wrap: nowrap;
+  flex-shrink: 0;
 }
 
 .kpi-pill {
@@ -401,6 +437,8 @@ html, body {
   padding: 5px 11px;
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
+  white-space: nowrap;
   min-width: 102px;
 }
 
@@ -1677,10 +1715,13 @@ body.inspector-open #layer-controls {
 }
 
 @media (max-width: 1180px) {
-  .kpi-strip { display: none; }
   #left-panel { width: 326px; }
   #inspector-panel { width: 326px; }
   body.inspector-open #layer-controls { display: none; }
+}
+
+@media (max-width: 980px) {
+  .kpi-ticker { display: none; }
 }
 
 @media (max-width: 900px) {

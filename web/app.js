@@ -1584,6 +1584,19 @@ function updateYear(yearIdx, forceCharts = false) {
   elBP.textContent = fmtNum(bleachPct, 1, '%');
   elBP.style.color = bleachPct == null ? '#64748b' : bleachPct >= 50 ? '#be123c' : bleachPct >= 20 ? '#d9571e' : '#0d9488';
 
+  // Keep seamless running KPI ticker clone synchronized without duplicating DOM IDs
+  const primaryStrip = document.getElementById('kpi-strip-primary');
+  const cloneStrip = document.getElementById('kpi-strip-clone');
+  if (primaryStrip && cloneStrip) {
+    cloneStrip.replaceChildren();
+    Array.from(primaryStrip.children).forEach((pill) => {
+      const copy = pill.cloneNode(true);
+      copy.removeAttribute('id');
+      copy.querySelectorAll('[id]').forEach((node) => node.removeAttribute('id'));
+      cloneStrip.appendChild(copy);
+    });
+  }
+
   document.getElementById('year-slider').value = String(yr);
   document.getElementById('slider-year-label').textContent = String(yr);
   document.querySelectorAll('.era-chips button').forEach((btn) => {

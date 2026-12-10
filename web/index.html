@@ -47,26 +47,31 @@
       </div>
     </div>
 
-    <div class="kpi-strip">
-      <div class="kpi-pill kpi-year">
-        <span class="kpi-label" id="kpi-year-label">Active Year</span>
-        <span class="kpi-value" id="kpi-year">2024</span>
-      </div>
-      <div class="kpi-pill">
-        <span class="kpi-label" id="kpi-global-anom-label">Global Ocean ΔT</span>
-        <span class="kpi-value" id="kpi-global-anom">—</span>
-      </div>
-      <div class="kpi-pill">
-        <span class="kpi-label">Coral Reef Avg SST</span>
-        <span class="kpi-value" id="kpi-reef-sst">—</span>
-      </div>
-      <div class="kpi-pill">
-        <span class="kpi-label" id="kpi-reef-anom-label">Coral Reef ΔT</span>
-        <span class="kpi-value" id="kpi-reef-anom">—</span>
-      </div>
-      <div class="kpi-pill kpi-alert">
-        <span class="kpi-label" id="kpi-bleach-label">Reef Zone Bleaching (Alert 1+)</span>
-        <span class="kpi-value" id="kpi-bleach-pct">—</span>
+    <div class="kpi-ticker" aria-label="Ocean and coral reef telemetry">
+      <div class="kpi-track" id="kpi-track">
+        <div class="kpi-strip" id="kpi-strip-primary">
+          <div class="kpi-pill kpi-year">
+            <span class="kpi-label" id="kpi-year-label">Active Year</span>
+            <span class="kpi-value" id="kpi-year">2024</span>
+          </div>
+          <div class="kpi-pill">
+            <span class="kpi-label" id="kpi-global-anom-label">Global Ocean ΔT</span>
+            <span class="kpi-value" id="kpi-global-anom">—</span>
+          </div>
+          <div class="kpi-pill">
+            <span class="kpi-label">Coral Reef Avg SST</span>
+            <span class="kpi-value" id="kpi-reef-sst">—</span>
+          </div>
+          <div class="kpi-pill">
+            <span class="kpi-label" id="kpi-reef-anom-label">Coral Reef ΔT</span>
+            <span class="kpi-value" id="kpi-reef-anom">—</span>
+          </div>
+          <div class="kpi-pill kpi-alert">
+            <span class="kpi-label" id="kpi-bleach-label">Reef Zone Bleaching (Alert 1+)</span>
+            <span class="kpi-value" id="kpi-bleach-pct">—</span>
+          </div>
+        </div>
+        <div class="kpi-strip kpi-strip-clone" id="kpi-strip-clone" aria-hidden="true"></div>
       </div>
     </div>
 
